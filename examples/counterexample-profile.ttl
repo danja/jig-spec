@@ -1,0 +1,114 @@
+# examples/counterexample-profile.ttl
+#
+# A deliberately broken profile. This file MUST NOT validate against
+# vocabs/shapes.ttl. It exists so that the shapes are known to fire: a shape that
+# has never rejected anything is indistinguishable from one that does not run.
+#
+# Every defect below is one an author could plausibly ship, and each is marked
+# with the constraint that should catch it.
+
+@base <https://example.org/plugins/broken/> .
+
+@prefix jig:   <http://purl.org/stuff/jigdaw/> .
+@prefix trn:   <http://purl.org/stuff/transmissions/> .
+@prefix lv2:   <http://lv2plug.in/ns/lv2core#> .
+@prefix pprops: <http://lv2plug.in/ns/ext/port-props#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix foaf:  <http://xmlns.com/foaf/0.1/> .
+@prefix doap:  <http://usefulinc.com/ns/doap#> .
+
+<>
+    a jig:WebPlugin ;
+    rdfs:label "Broken" ;
+    rdfs:comment "Every constraint in vocabs/shapes.ttl, violated once." ;
+    # A version that is not a dotted release. "latest" tells a packager nothing
+    # and cannot be ordered against another version.
+    doap:revision "latest" ;
+    # Who wrote this, as a plain string rather than the IRI doap:developer needs
+    # to be something a search or a signature can be checked against.
+    doap:developer "danja" ;
+    foaf:homepage <> ;
+    # A sidechain input before the first input there is.
+    jig:sidechainInput -1 ;
+    # Stateless is a yes or a no.
+    jig:stateless "mostly" ;
+    trn:role trn:Instrument ;
+
+    # Produces MIDI but requires neither jig:MidiEvents nor jig:MidiOut, so nothing
+    # routes MIDI to it and nothing collects what it emits. Two constraints, because
+    # they are two host services and a host may offer one without the other.
+    trn:produces trn:Midi , trn:Audio ;
+
+    # Declares outputs without declaring how wide they are.
+    jig:audioOutputs 1 ;
+    # Latency twice, in frames and in seconds, which agree at one sample rate at most; and the seconds are negative.
+    jig:latencyFrames 96 ;
+    jig:latencySeconds -0.002 ;
+
+    jig:processor <#processor> ;
+    lv2:port <#cutoff> , <#rate> , <#reset> ;
+    # Three pads, each wrong: see below. The last is not typed as a pad at all.
+    jig:pad <#pad-one> , <#pad-two> , <#not-a-pad> .
+
+# No name, and the same port on both axes.
+<#pad-one>
+    a jig:ControlPad ;
+    jig:padX <#cutoff> ;
+    jig:padY <#cutoff> ;
+    # An end label that is a number, and a choice that is no port of this profile.
+    jig:padXLow 5 ;
+    jig:padChoice <#nowhere> .
+
+# An axis that names no port of this profile, and no second axis.
+<#pad-two>
+    a jig:ControlPad ;
+    rdfs:label "Ghost" ;
+    jig:padX <#nowhere> ;
+    # An end label too long to draw at the end of an axis.
+    jig:padYHigh "a label that runs on far too long" .
+
+# Offered as a pad but not typed as one.
+<#not-a-pad>
+    rdfs:label "Plain" .
+
+<#processor>
+    a jig:Processor ;
+    jig:location <broken-processor.js> ;
+    # No jig:registeredName, so the host cannot construct the node.
+    # Integrity digest is not a valid SRI string.
+    jig:integrity "md5-abcdef" ;
+    # Not a boolean, so a host reading it cannot tell what was meant.
+    jig:userReplaceable "yes" ;
+    # Not a whole number of at least one byte, so there is no buffer size to state beside a text area.
+    jig:maxBytes 0 ;
+    # Not a WebAssembly feature the vocabulary defines.
+    jig:wasmFeature jig:Simd256 .
+
+<#cutoff>
+    a lv2:InputPort , lv2:ControlPort ;
+    lv2:symbol "cutoff" ; lv2:name "Cutoff" ;
+    # Default sits outside its own range.
+    lv2:default 25000.0 ; lv2:minimum 0.0 ; lv2:maximum 18000.0 ;
+    # A logarithmic scale from zero: it has no zero.
+    lv2:portProperty pprops:logarithmic ;
+    # A help of more than 240 characters: the panel has one line for it.
+    rdfs:comment "This comment is a paragraph and not a sentence. This comment is a paragraph and not a sentence. This comment is a paragraph and not a sentence. This comment is a paragraph and not a sentence. This comment is a paragraph and not a sentence. This comment is a paragraph and not a sentence." .
+
+<#reset>
+    a lv2:InputPort , lv2:ControlPort ;
+    lv2:symbol "reset" ; lv2:name "Reset" ;
+    # A trigger already at its maximum: a press changes nothing.
+    lv2:default 1.0 ; lv2:minimum 0.0 ; lv2:maximum 1.0 ;
+    lv2:portProperty pprops:trigger .
+
+<#rate>
+    a lv2:InputPort , lv2:ControlPort ;
+    # Symbol is not usable as an identifier, and there is no lv2:name.
+    lv2:symbol "rate in hz" ;
+    lv2:default 1.0 ; lv2:minimum 0.1 ; lv2:maximum 10.0 ;
+    # Not one of the two permitted automation rates.
+    jig:automationRate jig:FastRate ;
+    # A priority below zero: nothing can be less important than not shown.
+    pprops:displayPriority -1 ;
+    # Two helps for one control: the panel has room for one.
+    rdfs:comment "Speed of the wobble." , "How fast it goes round." .

@@ -1,0 +1,1268 @@
+# vocabs/jigdaw.ttl
+#
+# The JigDAW vocabulary: what a plugin profile must say for a browser to fetch,
+# instantiate and run the plugin.
+#
+# This file adds only web delivery and runtime terms. Everything about what a
+# plugin IS musically already exists in the transmissions vocabulary and is
+# reused unchanged: trn:PluginProfile, the role taxonomy, the signal types, and
+# the routing properties trn:accepts, trn:produces, trn:requires,
+# trn:recommendedBefore, trn:recommendedAfter and trn:companion.
+#
+# See /home/danny/github/transmission/vocabs/profile.ttl for those terms, and
+# https://plugin-universe.com/ns for the published copies. A term general enough
+# to belong to trn: is proposed upstream to the transmission repository rather
+# than redefined here.
+
+@prefix jig:     <http://purl.org/stuff/jigdaw/> .
+@prefix trn:     <http://purl.org/stuff/transmissions/> .
+@prefix lv2:     <http://lv2plug.in/ns/lv2core#> .
+@prefix units:   <http://lv2plug.in/ns/extensions/units#> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix doap:    <http://usefulinc.com/ns/doap#> .
+@prefix vann:    <http://purl.org/vocab/vann/> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix sec:     <https://w3id.org/security#> .
+
+<http://purl.org/stuff/jigdaw/>
+    a owl:Ontology ;
+    rdfs:label "JigDAW" ;
+    dcterms:title "JigDAW Web Delivery Vocabulary" ;
+    dcterms:description """Terms describing how an audio plugin is fetched and run in a
+        web browser: the WebAssembly module, the AudioWorklet processor, the user
+        interface, subresource integrity, the capabilities a plugin needs from its host,
+        and the shape of its audio and parameter ports. Musical semantics are not defined
+        here. They come from the transmissions vocabulary, which this one extends.""" ;
+    dcterms:license <https://www.apache.org/licenses/LICENSE-2.0> ;
+    vann:preferredNamespacePrefix "jig" ;
+    vann:preferredNamespaceUri "http://purl.org/stuff/jigdaw/" ;
+    owl:versionInfo "0.1.0-draft" ;
+    rdfs:seeAlso <http://purl.org/stuff/transmissions/> ,
+                 <http://purl.org/stuff/plugin-universe/> ,
+                 <http://lv2plug.in/ns/lv2core#> ,
+                 <https://www.w3.org/TR/webaudio/> .
+
+## -- Classes -----------------------------------------------------------------
+
+jig:WebPlugin a owl:Class ;
+    rdfs:subClassOf trn:PluginProfile ;
+    rdfs:label "Web Plugin" ;
+    rdfs:comment """A plugin profile that additionally declares everything a browser
+        needs to load and run the plugin. A subclass rather than a separate class so that
+        an existing trn:PluginProfile becomes loadable by adding statements, never by
+        being rewritten. A profile typing itself only trn:PluginProfile stays valid and
+        stays findable; it is simply not installable here.""" .
+
+jig:Resource a owl:Class ;
+    rdfs:label "Resource" ;
+    rdfs:comment """A fetchable file belonging to a plugin. Its jig:location is resolved
+        against the profile's own IRI, so a profile that moves keeps working and a plugin
+        can be served from a directory copied anywhere.""" .
+
+jig:Module a owl:Class ;
+    rdfs:subClassOf jig:Resource ;
+    rdfs:label "Module" ;
+    rdfs:comment "The WebAssembly binary carrying the plugin's signal processing." .
+
+jig:Processor a owl:Class ;
+    rdfs:subClassOf jig:Resource ;
+    rdfs:label "Processor" ;
+    rdfs:comment """The JavaScript module passed to AudioWorklet.addModule. It calls
+        registerProcessor and is the only plugin code that runs on the audio thread.""" .
+
+jig:UserInterface a owl:Class ;
+    rdfs:subClassOf jig:Resource ;
+    rdfs:label "User Interface" ;
+    rdfs:comment """The plugin's editor. It is a document loaded into a sandboxed frame,
+        not a script loaded into the host's page, so a plugin cannot reach the host's DOM,
+        its storage or its audio graph. A plugin with no jig:ui gets a generic panel
+        generated from its declared lv2:port list, which is the expected case rather than
+        a degraded one.""" .
+
+jig:Skin a owl:Class ;
+    rdfs:subClassOf jig:Resource ;
+    rdfs:label "Skin" ;
+    rdfs:comment """A plugin's interface as data: a Turtle file of control bindings that
+        points at an SVG artwork. It holds no code, so a host MAY draw it in its own
+        document (contract section 9.4), building the nodes itself from an allowlist.
+        It names ports by symbol and nothing else about the plugin, and the profile
+        names it by one jig:skin arc, so the artwork, the bindings, the processor and the
+        module can each be replaced without editing the others.""" .
+
+jig:Artwork a owl:Class ;
+    rdfs:subClassOf jig:Resource ;
+    rdfs:label "Artwork" ;
+    rdfs:comment """The SVG a skin is drawn with. It knows nothing about JigDAW: it is a
+        picture whose elements have ids, which is all a binding needs.""" .
+
+jig:Control a owl:Class ;
+    rdfs:label "Control" ;
+    rdfs:comment """A binding of one port, named by jig:boundSymbol, to one element of the
+        artwork, named by jig:element. The subclasses say how the host moves the element
+        and what role it gives it. The host does the pointer, the keyboard and the
+        accessibility semantics; the artwork supplies only the picture.""" .
+
+jig:RotaryControl a owl:Class ; rdfs:subClassOf jig:Control ; rdfs:label "Rotary" ;
+    rdfs:comment """The element turns about the centre of jig:pivotElement (default: its own
+        centre) from jig:angleMin at the port minimum to jig:angleMax at the maximum,
+        in degrees clockwise. Role slider.""" .
+
+jig:LinearControl a owl:Class ; rdfs:subClassOf jig:Control ; rdfs:label "Linear" ;
+    rdfs:comment """The element slides along the longer side of the bounding box of
+        jig:trackElement, from the low end at the port minimum to the high end at the
+        maximum. Role slider.""" .
+
+jig:ToggleControl a owl:Class ; rdfs:subClassOf jig:Control ; rdfs:label "Toggle" ;
+    rdfs:comment """The element has two child groups, the first drawn when the port is off
+        and the second when it is on. Role switch.""" .
+
+jig:SelectorControl a owl:Class ; rdfs:subClassOf jig:Control ; rdfs:label "Selector" ;
+    rdfs:comment """The element has one child group per step of an enumerated or integer
+        port, in order, and only the child for the current value is drawn. Role
+        slider, with the step's label as its value text.""" .
+
+jig:ReadoutControl a owl:Class ; rdfs:subClassOf jig:Control ; rdfs:label "Readout" ;
+    rdfs:comment """The element is an SVG text element whose content is set to the port's
+        value formatted with its unit. Not focusable and hidden from assistive technology,
+        because the control beside it already reports its value.""" .
+
+jig:Capability a owl:Class ;
+    rdfs:label "Capability" ;
+    rdfs:comment """Something a host either offers or does not. A plugin names one with
+        trn:requires when it cannot run without it, or jig:prefers when it can. Both are
+        answered before any code is fetched, so an unsatisfiable plugin is reported rather
+        than loaded and then found wanting.""" .
+
+jig:WasmFeature a owl:Class ;
+    rdfs:label "WebAssembly Feature" ;
+    rdfs:comment """A WebAssembly proposal the module's bytecode relies on. Declared
+        because feature detection after instantiation is too late: an unsupported opcode
+        fails at compile time with a message that names the byte offset and nothing
+        else.""" .
+
+jig:Inspection a owl:Class ;
+    rdfs:subClassOf prov:Activity ;
+    rdfs:label "Inspection" ;
+    rdfs:comment """A record of what a host observed when it actually loaded a module:
+        the exports it found, the port counts it read back, the features it needed. This
+        is the discovered half of the two-layer split JigDAW inherits from transmission.
+        Inspection is authoritative for technical facts and the curated profile is
+        authoritative for what the signals mean, because the two answer different
+        questions and the second cannot be derived from the first.""" .
+
+## -- Delivery ----------------------------------------------------------------
+
+jig:module a owl:ObjectProperty ;
+    rdfs:domain jig:WebPlugin ; rdfs:range jig:Module ;
+    rdfs:label "module" .
+
+jig:processor a owl:ObjectProperty ;
+    rdfs:domain jig:WebPlugin ; rdfs:range jig:Processor ;
+    rdfs:label "processor" .
+
+jig:ui a owl:ObjectProperty ;
+    rdfs:domain jig:WebPlugin ; rdfs:range jig:UserInterface ;
+    rdfs:label "user interface" .
+
+jig:skin a owl:ObjectProperty ;
+    rdfs:domain jig:WebPlugin ; rdfs:range jig:Skin ;
+    rdfs:label "skin" ;
+    rdfs:comment """The plugin's declarative interface. Optional, and independent of
+        jig:ui: the panel is the skin where there is one and a generated panel where there
+        is not, and a jig:ui is an editor offered beside whichever it is.""" .
+
+jig:artwork a owl:ObjectProperty ;
+    rdfs:range jig:Artwork ;
+    rdfs:label "artwork" ;
+    rdfs:comment """Stated by the skin document about itself, with the document's own IRI
+        as subject. Its domain is not declared: the profile's jig:Skin node describes the
+        file as a fetchable resource and the file describes its contents, two views of
+        one document.""" .
+
+jig:control a owl:ObjectProperty ;
+    rdfs:range jig:Control ;
+    rdfs:label "control" .
+
+jig:boundSymbol a owl:DatatypeProperty ;
+    rdfs:domain jig:Control ; rdfs:range xsd:string ;
+    rdfs:label "port symbol" ;
+    rdfs:comment """The lv2:symbol of the port this control sets. The symbol is the name
+        the wire format already uses (messaging.md), so a skin depends on nothing in the
+        profile except that name.""" .
+
+jig:element a owl:DatatypeProperty ;
+    rdfs:domain jig:Control ; rdfs:range xsd:string ;
+    rdfs:label "element" ;
+    rdfs:comment "The id of the artwork element the control moves." .
+
+jig:hitElement a owl:DatatypeProperty ;
+    rdfs:domain jig:Control ; rdfs:range xsd:string ;
+    rdfs:label "hit element" ;
+    rdfs:comment """The id of the element that receives the pointer. Defaults to jig:element.
+        The host pads whatever it is to 44 CSS pixels (contract section 9.4).""" .
+
+jig:pivotElement a owl:DatatypeProperty ;
+    rdfs:domain jig:RotaryControl ; rdfs:range xsd:string ;
+    rdfs:label "pivot element" .
+
+jig:trackElement a owl:DatatypeProperty ;
+    rdfs:domain jig:LinearControl ; rdfs:range xsd:string ;
+    rdfs:label "track element" .
+
+jig:angleMin a owl:DatatypeProperty ;
+    rdfs:domain jig:RotaryControl ; rdfs:range xsd:decimal ;
+    rdfs:label "angle at minimum" .
+
+jig:angleMax a owl:DatatypeProperty ;
+    rdfs:domain jig:RotaryControl ; rdfs:range xsd:decimal ;
+    rdfs:label "angle at maximum" .
+
+jig:asset a owl:ObjectProperty ;
+    rdfs:domain jig:WebPlugin ; rdfs:range jig:Resource ;
+    rdfs:label "asset" ;
+    rdfs:comment """Any further file the plugin needs, such as an impulse response or a
+        wavetable. Listed so a host can prefetch, cache and integrity-check it, and so an
+        offline or archived copy of a plugin is known to be complete.""" .
+
+jig:location a owl:ObjectProperty ;
+    rdfs:domain jig:Resource ; rdfs:range rdfs:Resource ;
+    rdfs:label "location" ;
+    rdfs:comment """Where the file is fetched from. Normally relative to the profile,
+        which is what makes a plugin directory portable.""" .
+
+jig:integrity a owl:DatatypeProperty ;
+    rdfs:domain jig:Resource ; rdfs:range xsd:string ;
+    rdfs:label "integrity" ;
+    rdfs:comment """A Subresource Integrity digest, as in sha384-<base64>. Required for
+        every resource, because the profile and the code it points at need not come from
+        the same origin and the whole install story is that a host runs code it found by
+        following a link.""" .
+
+jig:mediaType a owl:DatatypeProperty ;
+    rdfs:domain jig:Resource ; rdfs:range xsd:string ;
+    rdfs:label "media type" ;
+    rdfs:comment """The media type the resource is expected to be served as. A statement
+        of intent that lets a host report a misconfigured server precisely, rather than a
+        substitute for the Content-Type header, which still governs.""" .
+
+jig:registeredName a owl:DatatypeProperty ;
+    rdfs:domain jig:Processor ; rdfs:range xsd:string ;
+    rdfs:label "registered name" ;
+    rdfs:comment """The name the processor module passes to registerProcessor. The host
+        needs it to construct the AudioWorkletNode, and there is no way to ask a worklet
+        what it registered.""" .
+
+jig:userReplaceable a owl:DatatypeProperty ;
+    rdfs:domain jig:Resource ; rdfs:range xsd:boolean ;
+    rdfs:label "user replaceable" ;
+    rdfs:comment """Whether a person can load a different file into this jig:asset at
+        runtime, from the generated panel (messaging.md section 1.2's loadAsset), rather
+        than only by rebuilding the plugin. Absent or false for an asset that is
+        implementation detail, such as a converted JSFX effect's compiled script:
+        replacing it means nothing to whoever is looking at the panel. The currently
+        loaded bytes are the plugin's own state (contract section 8), not a project
+        setting, so a session that saves and reopens carries whatever was loaded rather
+        than always falling back to the shipped default.""" .
+
+jig:maxBytes a owl:DatatypeProperty ;
+    rdfs:domain jig:Resource ; rdfs:range xsd:integer ;
+    rdfs:label "maximum bytes" ;
+    rdfs:comment """The most bytes a person may load into a jig:userReplaceable asset: the
+        size of the buffer the plugin holds it in. Optional. A host that offers the asset as
+        text (contract section 5.5) states the limit beside the text and stops a person
+        typing past it, instead of letting the plugin clip what was entered without saying.""" .
+
+## -- Portable module ABI -----------------------------------------------------
+##
+## A plugin's processor is JavaScript, so a browser can always run it. Nothing
+## else can: a native host has no AudioWorklet and no JavaScript, and the
+## contract deliberately leaves what the processor and the module say to each
+## other as the plugin author's business.
+##
+## That makes a Jig browser-only, which was not the intention. A
+## module MAY therefore declare that it implements a published ABI, and a host
+## with a WebAssembly runtime can then load it directly and skip the processor
+## entirely. The processor remains what a browser uses, so declaring an ABI
+## costs a plugin nothing and loses it nothing.
+##
+## Found by writing a VST3 host and discovering there was no way in.
+
+jig:ModuleAbi a owl:Class ;
+    rdfs:label "Module ABI" ;
+    rdfs:comment "A published calling convention between a host and a WebAssembly module, letting a host without a JavaScript engine load the module directly." .
+
+jig:Abi1 a owl:NamedIndividual , jig:ModuleAbi ;
+    rdfs:label "JigDAW ABI 1" ;
+    rdfs:seeAlso <https://github.com/danja/jigdaw/blob/main/docs/module-abi.md> ;
+    rdfs:comment "The first published ABI. Exports jig_init, jig_max_frames, jig_output_ptr, jig_process and jig_set_param, plus jig_input_ptr when the plugin takes audio and jig_note_on, jig_note_off and jig_all_notes_off when it takes MIDI. One pointer per channel; nothing is interleaved." .
+
+jig:Abi2 a owl:NamedIndividual , jig:ModuleAbi ;
+    rdfs:label "JigDAW ABI 2" ;
+    rdfs:seeAlso <https://github.com/danja/jigdaw/blob/main/docs/module-abi.md> ;
+    rdfs:comment """Everything ABI 1 requires, plus three optional facilities it deliberately
+left out: MIDI arriving as whole frame stamped messages rather than note on and note off
+alone, MIDI leaving the module the same way, and a host transport carrying tempo, meter and
+bar, beat and tick. Each is declared by the profile and absent otherwise, so a module using
+none of them is an ABI 1 module under another name and a host that speaks ABI 2 speaks ABI 1.
+Added because a MIDI generator could not be written at all under version 1: it had nothing to
+emit through and no transport to be in time with.""" .
+
+jig:abi a owl:ObjectProperty ;
+    rdfs:domain jig:Module ; rdfs:range jig:ModuleAbi ;
+    rdfs:label "ABI" ;
+    rdfs:comment "The calling convention this module implements, if any. Absent means the module is private to its processor, and only a browser can run the plugin." .
+
+jig:paramIndex a owl:DatatypeProperty ;
+    rdfs:domain lv2:Port ; rdfs:range xsd:integer ;
+    rdfs:label "parameter index" ;
+    rdfs:comment "Which index this parameter has in jig_set_param. Required on every port of a module declaring an ABI, because a host loading the module directly has no processor to hold the mapping and cannot infer it: a position in the profile is a property of the document, not of the module." .
+
+## -- Capabilities ------------------------------------------------------------
+##
+## A plugin names a capability with trn:requires, reusing the property that already
+## carries trn:HostTransport, or with jig:prefers when the capability improves the
+## plugin without being necessary.
+
+jig:prefers a owl:ObjectProperty ;
+    rdfs:domain jig:WebPlugin ; rdfs:range jig:Capability ;
+    rdfs:label "prefers" ;
+    rdfs:comment """A capability the plugin uses when the host has it and does without
+        when it does not. Distinct from trn:requires because the host's answer differs:
+        a missing requirement refuses the load, a missing preference is passed to the
+        plugin at instantiation so it can choose its own fallback.""" .
+
+jig:SharedMemory a owl:NamedIndividual , jig:Capability ;
+    rdfs:label "Shared Memory" ;
+    rdfs:comment """SharedArrayBuffer between the audio thread and elsewhere. Available
+        only in a cross-origin isolated page, which in turn requires every cross-origin
+        subresource to opt in with Cross-Origin-Resource-Policy. Requiring it therefore
+        constrains not just the host but every server that hosts a plugin, which is why it
+        is negotiated rather than assumed.""" .
+
+jig:CrossOriginIsolation a owl:NamedIndividual , jig:Capability ;
+    rdfs:label "Cross-Origin Isolation" ;
+    rdfs:comment "The page is cross-origin isolated, so high-resolution timers and shared memory are available." .
+
+jig:MidiOut a owl:NamedIndividual , jig:Capability ;
+    rdfs:label "MIDI output" ;
+    rdfs:comment """The host will collect MIDI the plugin emits and deliver it onward. A plugin
+that produces MIDI and does not ask for this has its output go nowhere, exactly as an
+incoming MIDI plugin does without jig:MidiEvents. Named separately because the two are
+separate services: a host may route MIDI to a plugin and have nowhere to send what comes
+back.""" .
+
+jig:MidiEvents a owl:NamedIndividual , jig:Capability ;
+    rdfs:label "MIDI Events" ;
+    rdfs:comment """The host delivers and accepts MIDI. The Web Audio graph carries no
+        MIDI, so this is a host service over a message port rather than a property of the
+        audio connection, and a plugin that produces trn:Midi must require it.""" .
+
+jig:OfflineRender a owl:NamedIndividual , jig:Capability ;
+    rdfs:label "Offline Render" ;
+    rdfs:comment """The plugin may be run faster than real time in an OfflineAudioContext.
+        A plugin whose output depends on wall-clock time, or on a device the offline
+        context does not have, declares that it does not support this.""" .
+
+jig:Persistence a owl:NamedIndividual , jig:Capability ;
+    rdfs:label "Persistence" ;
+    rdfs:comment "The host will save and restore the plugin's state with the project." .
+
+jig:Simd128 a owl:NamedIndividual , jig:WasmFeature ; rdfs:label "SIMD 128" .
+jig:Threads a owl:NamedIndividual , jig:WasmFeature ; rdfs:label "Threads" .
+jig:BulkMemory a owl:NamedIndividual , jig:WasmFeature ; rdfs:label "Bulk Memory" .
+jig:ExceptionHandling a owl:NamedIndividual , jig:WasmFeature ; rdfs:label "Exception Handling" .
+
+jig:wasmFeature a owl:ObjectProperty ;
+    rdfs:domain jig:Module ; rdfs:range jig:WasmFeature ;
+    rdfs:label "WebAssembly feature" .
+
+## -- Runtime shape -----------------------------------------------------------
+
+jig:audioInputs a owl:DatatypeProperty ;
+    rdfs:domain jig:WebPlugin ; rdfs:range xsd:integer ;
+    rdfs:label "audio inputs" ;
+    rdfs:comment """Number of audio inputs, which is the AudioWorkletNode's
+        numberOfInputs. Note that this is a count of inputs, not of channels: an input
+        carries jig:inputChannels channels.""" .
+
+jig:sidechainInput a owl:DatatypeProperty ;
+    rdfs:domain jig:WebPlugin ; rdfs:range xsd:integer ;
+    rdfs:label "sidechain input" ;
+    rdfs:comment """The index of the audio input that is a key rather than a signal to
+        process, counted from zero among jig:audioInputs. The plugin listens to it to
+        decide how to treat its main input, as a compressor does to duck, and works without
+        it when nothing is connected there. A host names it as a sidechain key where it
+        offers connections. Absent means the plugin has none.""" .
+
+jig:stateless a owl:DatatypeProperty ;
+    rdfs:domain jig:WebPlugin ; rdfs:range xsd:boolean ;
+    rdfs:label "stateless" ;
+    rdfs:comment """True when the plugin has no state beyond its parameters and its assets and never answers a
+        stateRequest, so a host saving a session need not ask it and wait for a reply that will not come. Absent
+        means the plugin may answer, and a host asks and waits a bounded time. Declaring it on a plugin that does
+        keep state loses that state from every saved session.""" .
+
+jig:audioOutputs a owl:DatatypeProperty ;
+    rdfs:domain jig:WebPlugin ; rdfs:range xsd:integer ;
+    rdfs:label "audio outputs" .
+
+jig:inputChannels a owl:DatatypeProperty ;
+    rdfs:domain jig:WebPlugin ; rdfs:range xsd:integer ;
+    rdfs:label "input channels" .
+
+jig:outputChannels a owl:DatatypeProperty ;
+    rdfs:domain jig:WebPlugin ; rdfs:range xsd:integer ;
+    rdfs:label "output channels" ;
+    rdfs:comment """Channels per output. A host declaring outputChannelCount on the node
+        must agree with this, and a plugin writing a different number of channels is a
+        load-time error rather than a silent half-signal.""" .
+
+jig:renderQuantum a owl:DatatypeProperty ;
+    rdfs:domain jig:WebPlugin ; rdfs:range xsd:integer ;
+    rdfs:label "render quantum" ;
+    rdfs:comment """Frames per process call the plugin is written for. Web Audio fixes
+        this at 128 today. Declared rather than assumed because the figure is a
+        specification constant that has been proposed for change, and a plugin that has
+        baked 128 into a buffer size should say so rather than corrupt memory if it ever
+        moves.""" .
+
+jig:latencyFrames a owl:DatatypeProperty ;
+    rdfs:domain jig:WebPlugin ; rdfs:range xsd:integer ;
+    rdfs:label "latency frames" ;
+    rdfs:comment "Frames of delay the plugin introduces, for the host to compensate, the same number at every sample rate: a delay that is a block of frames, such as an FFT. A delay that is a length of time is jig:latencySeconds." .
+
+jig:latencySeconds a owl:DatatypeProperty ;
+    rdfs:domain jig:WebPlugin ; rdfs:range xsd:decimal ;
+    rdfs:label "latency seconds" ;
+    rdfs:comment """Delay the plugin introduces, as a length of time, for a delay that is one: a 2 ms
+        lookahead is 96 frames at 48 kHz and 88 at 44.1 kHz, and no one frame count is right at
+        both. The host takes the frames as seconds times its sample rate, rounded to the nearest
+        frame. A plugin declares this or jig:latencyFrames, never both (latency.md section 1).""" .
+
+jig:tailFrames a owl:DatatypeProperty ;
+    rdfs:domain jig:WebPlugin ; rdfs:range xsd:integer ;
+    rdfs:label "tail frames" ;
+    rdfs:comment """Frames the plugin keeps producing after its input goes silent. A
+        reverb that does not declare this is cut off at the end of an offline render.""" .
+
+## -- Parameters --------------------------------------------------------------
+##
+## Parameters are declared with lv2:port and units:, exactly as valis declares them,
+## so that one declaration yields both the AudioWorkletProcessor's
+## parameterDescriptors and the control the generated panel draws. Only the terms
+## LV2 has no equivalent for are defined here.
+
+jig:automationRate a owl:ObjectProperty ;
+    rdfs:domain lv2:Port ; rdfs:range jig:AutomationRate ;
+    rdfs:label "automation rate" ;
+    rdfs:comment """Whether the parameter is sampled once per render quantum or once per
+        frame, which is the AudioParamDescriptor automationRate. LV2 has no equivalent
+        because its control ports are block-rate by construction. Default is k-rate: a
+        parameter is a-rate only when it is meant to be audio-modulated, and making every
+        parameter a-rate costs a Float32Array per parameter per quantum.""" .
+
+jig:AutomationRate a owl:Class ; rdfs:label "Automation Rate" .
+jig:ARate a owl:NamedIndividual , jig:AutomationRate ; rdfs:label "a-rate" .
+jig:KRate a owl:NamedIndividual , jig:AutomationRate ; rdfs:label "k-rate" .
+
+jig:ControlPad a owl:Class ;
+    rdfs:label "Control pad" ;
+    rdfs:comment """A two-axis pad over two of a plugin's ports, drawn by the generated panel as a
+        square the pointer drags across: left to right sets one port and bottom to top sets the
+        other, so one gesture moves two controls together, as a Drummer's "simple to complex" and
+        "soft to loud" pad does. A shortcut and never the only way: both ports stay on the panel
+        as ordinary controls, which a keyboard and a screen reader use. Named by rdfs:label
+        ("Feel"), with jig:padX and jig:padY naming the ports.""" .
+
+jig:pad a owl:ObjectProperty ;
+    rdfs:domain jig:WebPlugin ; rdfs:range jig:ControlPad ;
+    rdfs:label "pad" ;
+    rdfs:comment """A control pad this plugin offers. A plugin may have several. A host that does not
+        draw pads ignores it and loses nothing, since the two ports are controls in their own right.""" .
+
+jig:padX a owl:ObjectProperty ;
+    rdfs:domain jig:ControlPad ; rdfs:range lv2:Port ;
+    rdfs:label "pad across" ;
+    rdfs:comment """The port the pad sets as the pointer moves left to right: its minimum at the left
+        edge and its maximum at the right. Must be a continuous control, not a switch or a selector.""" .
+
+jig:padY a owl:ObjectProperty ;
+    rdfs:domain jig:ControlPad ; rdfs:range lv2:Port ;
+    rdfs:label "pad up" ;
+    rdfs:comment """The port the pad sets as the pointer moves bottom to top: its minimum at the bottom
+        edge and its maximum at the top. A different port from jig:padX, and a continuous control.""" .
+
+jig:padXLow a owl:DatatypeProperty ;
+    rdfs:domain jig:ControlPad ; rdfs:range xsd:string ;
+    rdfs:label "pad across, low end" ;
+    rdfs:comment """A word or two for what the left edge of the pad means ("simple"). Optional, with jig:padXHigh: the panel
+        draws them at the ends of the axis and says them in the pad's caption, so the axis is explained in words as well as by
+        the name of the control.""" .
+
+jig:padXHigh a owl:DatatypeProperty ;
+    rdfs:domain jig:ControlPad ; rdfs:range xsd:string ;
+    rdfs:label "pad across, high end" ;
+    rdfs:comment "A word or two for what the right edge of the pad means (\"busy\"). See jig:padXLow." .
+
+jig:padYLow a owl:DatatypeProperty ;
+    rdfs:domain jig:ControlPad ; rdfs:range xsd:string ;
+    rdfs:label "pad up, low end" ;
+    rdfs:comment "A word or two for what the bottom edge of the pad means (\"steady\"). See jig:padXLow." .
+
+jig:padYHigh a owl:DatatypeProperty ;
+    rdfs:domain jig:ControlPad ; rdfs:range xsd:string ;
+    rdfs:label "pad up, high end" ;
+    rdfs:comment "A word or two for what the top edge of the pad means (\"varied\"). See jig:padXLow." .
+
+jig:padChoice a owl:ObjectProperty ;
+    rdfs:domain jig:ControlPad ; rdfs:range lv2:Port ;
+    rdfs:label "pad choice" ;
+    rdfs:comment """A selector port the panel draws beside the pad, a style or a genre to be chosen before the pad is
+        played across. The control is the port's own, moved beside the pad and not copied, so it is still one control with one
+        name. Must be a selector (an enumeration), not a continuous control.""" .
+
+jig:controlGroup a owl:DatatypeProperty ;
+    rdfs:domain lv2:Port ; rdfs:range xsd:string ;
+    rdfs:label "control group" ;
+    rdfs:comment """The section of the generated panel this control belongs under, so
+        a plugin with dozens of ports reads as groups rather than a flat list. A
+        plain label, not a reference: groups are per-plugin display hints,
+        never addressed across documents. LV2's port-groups extension was read
+        first and not reused: pg:Group combines ports carrying one stream, such
+        as stereo channels, and says nothing about control layout.""" .
+
+## -- Inspection --------------------------------------------------------------
+
+jig:inspectionOf a owl:ObjectProperty ;
+    rdfs:domain jig:Inspection ; rdfs:range jig:WebPlugin ;
+    rdfs:label "inspection of" .
+
+jig:inspectedAt a owl:DatatypeProperty ;
+    rdfs:domain jig:Inspection ; rdfs:range xsd:dateTime ;
+    rdfs:label "inspected at" .
+
+jig:hostVersion a owl:DatatypeProperty ;
+    rdfs:domain jig:Inspection ; rdfs:range xsd:string ;
+    rdfs:label "host version" ;
+    rdfs:comment """Which host produced this reading. Inspections from different host
+        versions are not comparable, for the same reason plugin-universe refuses to
+        compare descriptors across extractor versions.""" .
+
+jig:loadOutcome a owl:DatatypeProperty ;
+    rdfs:domain jig:Inspection ; rdfs:range xsd:string ;
+    rdfs:label "load outcome" ;
+    rdfs:comment """What happened: loaded, refused, or failed, with the reason. A plugin
+        that fails to load is a recorded result, not an error, so that a catalogue can
+        report which plugins work in which browsers.""" .
+
+## -- Projects ----------------------------------------------------------------
+##
+## A session: which plugins are loaded, how they are wired, what their parameters
+## are set to, and what the transport is doing.
+##
+## Nothing here is an rdf:List. Two kinds of ordering exist in a project and
+## neither needs one. Processing order is derived from the connections, because
+## Web Audio derives it too, so declaring it would be a second answer to a
+## question the graph already answers. Everything else that looks ordered is
+## really keyed: a tempo change is at a beat, a scale point has a value. Keying
+## it explicitly survives an insertion in the middle, is selectable in one
+## triple pattern, and does not turn a diff of one edit into a rewrite of a
+## linked list.
+
+jig:Project a owl:Class ;
+    rdfs:label "Project" ;
+    rdfs:comment "A session: tracks, nodes, connections, parameter settings, clips and transport." .
+
+jig:Track a owl:Class ;
+    rdfs:label "Track" ;
+    rdfs:comment """A line of the arrangement and a strip of the mixer. Every node is on
+        exactly one track, and whatever a track's nodes produce that feeds nothing else
+        arrives at the track's fader, pan and mute before it reaches the master. A track
+        also holds clips: notes or audio placed against the transport.""" .
+
+jig:Node a owl:Class ;
+    rdfs:label "Node" ;
+    rdfs:comment """One instance of a plugin in a project. Distinct from the plugin itself,
+        because a project may hold several instances of one plugin, each with its own
+        parameters and state.""" .
+
+jig:Connection a owl:Class ;
+    rdfs:label "Connection" ;
+    rdfs:comment """A directed link between two endpoints. Topology is modelled as explicit
+        connections with named endpoints, never as a list, so the graph is a faithful
+        picture of the dataflow rather than an encoding of one.""" .
+
+jig:Endpoint a owl:Class ;
+    rdfs:label "Endpoint" ;
+    rdfs:comment "One end of a connection: a node, and which of its ports." .
+
+jig:ParameterSetting a owl:Class ;
+    rdfs:label "Parameter Setting" ;
+    rdfs:comment """A parameter's value on one node. Addressed by lv2:symbol rather than by
+        index, because an index is a property of a build and a symbol is a property of the
+        plugin.""" .
+
+jig:Transport a owl:Class ; rdfs:label "Transport" .
+
+jig:TempoPoint a owl:Class ;
+    rdfs:label "Tempo Point" ;
+    rdfs:comment "A tempo, from a given beat onward. Ordered by jig:atBeat, not by position in a list." .
+
+jig:alignTracks a owl:DatatypeProperty ;
+    rdfs:domain jig:Project ; rdfs:range xsd:boolean ;
+    rdfs:label "align tracks" ;
+    rdfs:comment """Whether the tracks of this session are delayed to line up with one another for latency
+        (docs/latency.md, "Between tracks"). Absent means the session does not say, and a host uses
+        the person's own preference. How a session is played, not what it contains: it is not part
+        of a revision and changing it is not an undo step.""" .
+
+jig:revision a owl:DatatypeProperty ;
+    rdfs:domain jig:Project ; rdfs:range xsd:integer ;
+    rdfs:label "revision" ;
+    rdfs:comment """Increments on every committed change. A caller submitting a changeset
+        names the revision it last saw and is rejected if the project has moved on. An agent
+        and a person editing one project is the normal case here.""" .
+
+jig:node a owl:ObjectProperty ; rdfs:domain jig:Project ; rdfs:range jig:Node .
+jig:track a owl:ObjectProperty ; rdfs:domain jig:Project ; rdfs:range jig:Track .
+## No domain: a project holds connections between its nodes, and a composite plugin holds
+## connections between its members (docs/nested-plugins.md), and a domain per class would
+## say they are one thing. The vocabulary may not use a blank-node union to say both.
+jig:connection a owl:ObjectProperty ; rdfs:range jig:Connection .
+jig:transport a owl:ObjectProperty ; rdfs:domain jig:Project ; rdfs:range jig:Transport .
+
+## No domain, because a node and a composite's member both name a plugin. The range is
+## trn:PluginProfile so that the plugin may be a jig:WebPlugin or a jig:CompositePlugin.
+jig:plugin a owl:ObjectProperty ;
+    rdfs:range trn:PluginProfile ;
+    rdfs:label "plugin" ;
+    rdfs:comment """The plugin IRI this node, or this member of a composite, instantiates. Dereferenceable, so a project
+        carries everything needed to reconstruct itself on a machine that has never seen
+        these plugins.""" .
+
+jig:nodeState a owl:DatatypeProperty ;
+    rdfs:domain jig:Node ; rdfs:range xsd:string ;
+    rdfs:label "node state" ;
+    rdfs:comment """The plugin's own saved state, opaque to the host. Parameter values are
+        not state and do not belong here: they are settings, and storing them twice means
+        the two disagree on restore with no defined winner.""" .
+
+## -- Tracks and the channel strip -----------------------------------------------
+##
+## Level, position and silence are host services rather than plugin parameters.
+## They are not declared by any lv2:port, the host provides them with native
+## Web Audio nodes and no WebAssembly is involved, and solo is a property of the
+## whole mix rather than of one strip: soloing one thing silences the others,
+## which nothing a single plugin declares could express. So they belong to the
+## track in the project, and not to the plugin.
+##
+## Before tracks existed these four were stated on a jig:Node. A reader MAY
+## still find them there in an older session, and docs/project-format.md section
+## "Open" says how such a session is folded into tracks. A writer MUST NOT put
+## them on a node.
+
+jig:onTrack a owl:ObjectProperty ;
+    rdfs:domain jig:Node ;
+    rdfs:label "on track" ;
+    rdfs:comment """The track a node belongs to, or the jig:Master when it is a plugin on the
+        master bus. Exactly one. Stated on the node rather than listed on the track, so
+        moving a node between tracks is one triple, and so that nothing about membership is
+        an ordering. It has no rdfs:range, because the range is a jig:Track or a jig:Master
+        and a union is a blank node, which this file does not have; the shape says it.""" .
+
+jig:bypassed a owl:DatatypeProperty ;
+    rdfs:domain jig:Node ; rdfs:range xsd:boolean ;
+    rdfs:label "bypassed" ;
+    rdfs:comment """True when the node is in the project but out of the signal: what arrives at its
+        audio input goes straight to where its output goes, a MIDI processor passes its MIDI through, and
+        a node with no input (an instrument, a generator) makes nothing. Its state is kept. Absent means
+        false.""" .
+
+jig:midiInput a owl:ObjectProperty ;
+    rdfs:domain jig:Track ; rdfs:range jig:Node ;
+    rdfs:label "MIDI input" ;
+    rdfs:comment """The node a track's MIDI clips play into. Named rather than inferred
+        from the chain, because a track can hold a MIDI effect before an instrument, or
+        two instruments, and guessing which one the notes were meant for is a guess the
+        host would get wrong silently. The node MUST be on this track.""" .
+
+jig:audioInput a owl:ObjectProperty ;
+    rdfs:domain jig:Track ; rdfs:range jig:Node ;
+    rdfs:label "audio input" ;
+    rdfs:comment """The node a track's audio arrives at: its audio clips, and what another
+        track sends it or feeds it as a bus. Absent means all of that goes straight to the
+        track's fader, which is the case for a track that only plays back recorded audio.
+        The node MUST be on this track and MUST take an audio input. On a jig:Master it is
+        the node the mix of every track arrives at, and MUST be on the master.""" .
+
+jig:gain a owl:DatatypeProperty ;
+    rdfs:domain jig:Track ; rdfs:range xsd:decimal ;
+    rdfs:label "gain" ;
+    rdfs:comment """Linear fader gain, where 1.0 is unity. Linear rather than decibels
+        because that is what a GainNode takes and converting in the format would mean
+        converting back in every reader. Absent means unity.""" .
+
+jig:pan a owl:DatatypeProperty ;
+    rdfs:domain jig:Track ; rdfs:range xsd:decimal ;
+    rdfs:label "pan" ;
+    rdfs:comment """Stereo position from -1.0 at the left to 1.0 at the right, as
+        StereoPannerNode takes it. Absent means centre.""" .
+
+jig:armed a owl:DatatypeProperty ;
+    rdfs:domain jig:Track ; rdfs:range xsd:boolean ;
+    rdfs:label "armed" ;
+    rdfs:comment """The track is armed to record, so a take made while the transport runs is
+        kept on it. Which kind of take is jig:recordSource. Absent means false, and a host
+        writes it only where it is true.""" .
+
+jig:routedAudioMuted a owl:DatatypeProperty ;
+    rdfs:domain jig:Track ;
+    rdfs:range xsd:boolean ;
+    rdfs:comment "Suppress audio arriving through track outputs and audio sends. Absent means false." .
+
+jig:renderLatencySeconds a owl:DatatypeProperty ;
+    rdfs:domain jig:Track ;
+    rdfs:range xsd:decimal ;
+    rdfs:comment "The processing latency already present in rendered audio on this track, in seconds." .
+
+jig:freezeState a owl:DatatypeProperty ;
+    rdfs:domain jig:Track ;
+    rdfs:range xsd:string ;
+    rdfs:comment "Host restoration data for a track whose processing has been rendered to a clip." .
+
+jig:recordSource a owl:DatatypeProperty ;
+    rdfs:domain jig:Track ; rdfs:range xsd:string ;
+    rdfs:label "record source" ;
+    rdfs:comment """What an armed track records: "midi" for notes played in, or "audio" for the
+        microphone. Absent means the host decides from what the track takes in.""" .
+
+jig:muted a owl:DatatypeProperty ;
+    rdfs:range xsd:boolean ;
+    rdfs:label "muted" ;
+    rdfs:comment """Silenced by choice. On a jig:Track or a jig:Master it is kept separate
+        from a gain of zero so that unmuting restores the level that was set, which is the
+        whole reason a mixer has both. On a jig:Clip it means the clip is kept but not
+        played: it stays on the lane, in undo and in the file, and a host MUST NOT sound
+        it. Absent means false. Deliberately without an rdfs:domain, since RDFS would read
+        two domains as both at once.""" .
+
+jig:soloed a owl:DatatypeProperty ;
+    rdfs:domain jig:Track ; rdfs:range xsd:boolean ;
+    rdfs:label "soloed" ;
+    rdfs:comment """Heard while anything is soloed. Stored per track and applied across
+        the mix: if any track is soloed then every track that is not is silent, so what a
+        listener hears is not a property of any one track's statements.""" .
+
+## -- Clips ---------------------------------------------------------------------
+##
+## What a track plays against the transport. Placement reuses trn:startBeat and
+## trn:lengthBeats, and a note reuses trn:pitch and trn:velocity: musical
+## semantics are trn:'s, and transmission already declares these four for the
+## same purpose. transmission lists its clips and notes as rdf:List; here each is
+## a named resource reached by its own arc, the same rule as every other part of
+## a project, so an edit to one note is a change to that note's triples alone.
+
+jig:Clip a owl:Class ;
+    rdfs:label "Clip" ;
+    rdfs:comment """A span of a track's timeline, from trn:startBeat for
+        trn:lengthBeats, in beats of the transport.""" .
+
+jig:fadeInBeats a owl:DatatypeProperty ;
+    rdfs:domain jig:AudioClip ; rdfs:range xsd:decimal ;
+    rdfs:label "fade in, in beats" ;
+    rdfs:comment """How long the clip takes to rise from silence to full level at its start,
+        in beats of the transport. A straight line in level. Absent means no fade. A host
+        scales the two fades down to fit if together they are longer than the clip.""" .
+
+jig:fadeOutBeats a owl:DatatypeProperty ;
+    rdfs:domain jig:AudioClip ; rdfs:range xsd:decimal ;
+    rdfs:label "fade out, in beats" ;
+    rdfs:comment """How long the clip takes to fall from full level to silence at its end, in
+        beats of the transport. Absent means no fade.""" .
+
+jig:locked a owl:DatatypeProperty ;
+    rdfs:domain jig:Clip ; rdfs:range xsd:boolean ;
+    rdfs:label "locked" ;
+    rdfs:comment """True when the clip is protected from being moved, resized, edited or
+        deleted by mistake. It is still played, and can still be muted or unlocked. Absent
+        means false.""" .
+
+jig:MidiClip a owl:Class ;
+    rdfs:subClassOf jig:Clip ;
+    rdfs:label "MIDI Clip" ;
+    rdfs:comment "A clip of notes, played into the track's jig:midiInput." .
+
+jig:AudioClip a owl:Class ;
+    rdfs:subClassOf jig:Clip ;
+    rdfs:label "Audio Clip" ;
+    rdfs:comment """A clip of recorded audio, played into the track's jig:audioInput or
+        straight to its fader. The audio itself is referred to by jig:source and never
+        embedded: a session is a description, and the same file placed on a timeline
+        ten times is one file.""" .
+
+jig:Note a owl:Class ;
+    rdfs:label "Note" ;
+    rdfs:comment """One note of a MIDI clip. Its trn:startBeat is relative to the start
+        of its clip, as transmission defines it, so moving a clip moves its notes without
+        touching them.""" .
+
+jig:ControllerEvent a owl:Class ;
+    rdfs:label "Controller Event" ;
+    rdfs:comment """A MIDI continuous controller set to a value at a beat of a MIDI clip: modulation, volume,
+        pan, sustain and the rest. Its trn:startBeat is relative to the start of its clip, like a note's. The
+        controller holds its value until another event for it changes it, so a clip's events are a step curve.""" .
+
+jig:PitchBendEvent a owl:Class ;
+    rdfs:label "Pitch Bend Event" ;
+    rdfs:comment """The pitch bend wheel set to a position at a beat of a MIDI clip. jig:bend is the 14 bit
+        MIDI value centred on zero, from -8192 to 8191. It holds until the next event.""" .
+
+jig:clip a owl:ObjectProperty ; rdfs:domain jig:Track ; rdfs:range jig:Clip .
+jig:note a owl:ObjectProperty ; rdfs:domain jig:MidiClip ; rdfs:range jig:Note .
+jig:controllerEvent a owl:ObjectProperty ; rdfs:domain jig:MidiClip ;
+    rdfs:comment "A controller or pitch bend event of a MIDI clip: a jig:ControllerEvent or a jig:PitchBendEvent." .
+jig:scene a owl:DatatypeProperty ; rdfs:domain jig:MidiClip ; rdfs:range xsd:integer ;
+    rdfs:label "clip launcher scene" ;
+    rdfs:comment """The row of the clip launcher this clip sits in, counted from zero. A clip with a scene is a launcher clip: it has
+        no place on the timeline, so its start beat is 0 and the arrangement does not play it. A track has at most one clip in a
+        scene. Absent means an ordinary clip on the timeline.""" .
+jig:chance a owl:DatatypeProperty ; rdfs:domain jig:Note ; rdfs:range xsd:decimal ;
+    rdfs:label "chance of playing" ;
+    rdfs:comment """How likely a note is to sound each time its place in the music comes round, above 0 and at most 1. Absent means 1: the
+        note always sounds. The draw is made from the note's own time and pitch and where it plays, never from a clock, so the same piece
+        rendered twice sounds the same, and a note's draw changes on each pass of a loop.""" .
+jig:loopBeats a owl:DatatypeProperty ; rdfs:domain jig:Clip ; rdfs:range xsd:decimal ;
+    rdfs:label "loop length, in beats" ;
+    rdfs:comment """The first this many beats of the clip's notes and events repeat to fill the clip's length. A note that
+        starts inside the pattern is cut at its end; one that starts after it is not played while the loop is set.
+        On an audio clip, the file is played again from the clip's offset every this many beats, cut at each
+        repeat, and the clip's fades stay at its two ends. Absent means no loop.""" .
+jig:controller a owl:DatatypeProperty ; rdfs:domain jig:ControllerEvent ; rdfs:range xsd:integer ;
+    rdfs:comment "The MIDI controller number, 0 to 127. Its value is jig:value, 0 to 127." .
+jig:bend a owl:DatatypeProperty ; rdfs:domain jig:PitchBendEvent ; rdfs:range xsd:integer ;
+    rdfs:comment "The pitch bend position, -8192 to 8191, zero being the wheel at rest." .
+
+jig:source a owl:ObjectProperty ;
+    rdfs:domain jig:AudioClip ;
+    rdfs:label "source" ;
+    rdfs:comment """The audio file this clip plays, by IRI. A relative IRI resolves
+        against the session document, which is how a session saved beside its media
+        folder stays portable.""" .
+
+jig:offsetSeconds a owl:DatatypeProperty ;
+    rdfs:domain jig:AudioClip ; rdfs:range xsd:decimal ;
+    rdfs:label "offset in seconds" ;
+    rdfs:comment """Where in the source the clip begins, in seconds of the file rather
+        than beats of the transport, because a recording does not change length when the
+        tempo does. Absent means the start of the file.""" .
+
+## No domain: stated on a node in a project and on a member in a composite.
+jig:setting a owl:ObjectProperty ; rdfs:range jig:ParameterSetting .
+
+jig:from a owl:ObjectProperty ; rdfs:domain jig:Connection ; rdfs:range jig:Endpoint .
+jig:to a owl:ObjectProperty ; rdfs:domain jig:Connection ; rdfs:range jig:Endpoint .
+
+jig:signalKind a owl:ObjectProperty ;
+    rdfs:domain jig:Connection ;
+    rdfs:label "signal kind" ;
+    rdfs:comment """What travels along this connection, as a trn: signal type. Audio
+        connections are Web Audio edges; MIDI connections are host-routed message traffic,
+        which is why the kind has to be stated rather than inferred from the endpoints.
+        Also stated on a jig:Send that carries MIDI; absent there, the send is audio.""" .
+
+## No range: in a project it is a jig:Node, in a composite it is a jig:Member or the
+## composite itself, which names the composite's own boundary.
+jig:endpointNode a owl:ObjectProperty ; rdfs:domain jig:Endpoint .
+
+jig:portIndex a owl:DatatypeProperty ;
+    rdfs:domain jig:Endpoint ; rdfs:range xsd:integer ;
+    rdfs:label "port index" ;
+    rdfs:comment "Which audio input or output, zero-based, as Web Audio numbers them." .
+
+jig:portSymbol a owl:DatatypeProperty ;
+    rdfs:domain jig:Endpoint ; rdfs:range xsd:string ;
+    rdfs:label "port symbol" ;
+    rdfs:comment """The lv2:symbol of a parameter, when a connection targets one rather than
+        an audio port. Modulating a parameter is an edge to a named thing, not to a numbered
+        one.""" .
+
+jig:symbol a owl:DatatypeProperty ; rdfs:domain jig:ParameterSetting ; rdfs:range xsd:string .
+jig:value a owl:DatatypeProperty ; rdfs:domain jig:ParameterSetting ; rdfs:range xsd:decimal .
+
+jig:tempoPoint a owl:ObjectProperty ; rdfs:domain jig:Transport ; rdfs:range jig:TempoPoint .
+## No domain: a tempo point, a signature point, a marker and an envelope point are all
+## keyed by the beat they take effect at, and a domain per class would say they are one.
+jig:atBeat a owl:DatatypeProperty ; rdfs:range xsd:decimal .
+jig:bpm a owl:DatatypeProperty ; rdfs:domain jig:TempoPoint ; rdfs:range xsd:decimal .
+## Domain jig:Transport or jig:SignaturePoint, stated in words: see jig:SignaturePoint.
+jig:beatsPerBar a owl:DatatypeProperty ; rdfs:range xsd:integer .
+jig:beatUnit a owl:DatatypeProperty ; rdfs:range xsd:integer .
+jig:loopStart a owl:DatatypeProperty ; rdfs:domain jig:Transport ; rdfs:range xsd:decimal .
+jig:loopEnd a owl:DatatypeProperty ; rdfs:domain jig:Transport ; rdfs:range xsd:decimal .
+jig:loopEnabled a owl:DatatypeProperty ; rdfs:domain jig:Transport ; rdfs:range xsd:boolean .
+jig:launchQuantise a owl:DatatypeProperty ; rdfs:domain jig:Transport ; rdfs:range xsd:string ;
+    rdfs:comment "How long a clip launcher launch or stop waits: none, beat, bar, 2bars or 4bars. Absent means bar." .
+
+## -- The track view: master, sends, markers, envelopes ------------------------
+##
+## docs/track-view-terms.md. Facts about the sound, so they are in the project
+## graph and bump its revision. The model and the file format carry them; the
+## compiler and scheduler do not yet act on sends, buses or envelopes.
+
+jig:Master a owl:Class ;
+    rdfs:label "Master" ;
+    rdfs:comment """The last gain, pan and mute before the destination. At most one per
+        project. Absent means unity, centred, unmuted.""" .
+jig:master a owl:ObjectProperty ; rdfs:domain jig:Project ; rdfs:range jig:Master .
+
+jig:Send a owl:Class ;
+    rdfs:label "Send" ;
+    rdfs:comment """A copy of one track's signal, at a level and a tap point, into another
+        track. A return is an ordinary track that is the target of a send; nothing marks
+        it. Joins tracks, where a jig:Connection joins ports on nodes. With jig:signalKind
+        trn:Midi it is instead a route for the MIDI the source track makes, to the node the
+        target track's MIDI clips play into (jig:midiInput), with no level and no tap.""" .
+jig:send a owl:ObjectProperty ; rdfs:domain jig:Project ; rdfs:range jig:Send .
+jig:sendFrom a owl:ObjectProperty ; rdfs:domain jig:Send ; rdfs:range jig:Track .
+jig:sendTo a owl:ObjectProperty ; rdfs:domain jig:Send ; rdfs:range jig:Track .
+jig:level a owl:DatatypeProperty ;
+    rdfs:domain jig:Send ; rdfs:range xsd:decimal ;
+    rdfs:label "level" ;
+    rdfs:comment "Linear, as jig:gain: zero or more. Of an audio send; a MIDI send has none." .
+## A note range on a MIDI route: only the notes from jig:lowNote to jig:highNote pass, and everything that is not a
+## note passes as it came. Either end absent means that end of the keyboard (0 and 127). On a jig:Connection that
+## carries MIDI and on a jig:Send of kind trn:Midi, and nowhere else; there is no rdfs:domain because the domain is
+## those two classes and a union is a blank node, which this file does not have. The shapes say it.
+jig:lowNote a owl:DatatypeProperty ;
+    rdfs:range xsd:integer ;
+    rdfs:label "lowest note" ;
+    rdfs:comment "The lowest MIDI note, 0 to 127, a MIDI route lets through. Absent means 0." .
+jig:highNote a owl:DatatypeProperty ;
+    rdfs:range xsd:integer ;
+    rdfs:label "highest note" ;
+    rdfs:comment "The highest MIDI note, 0 to 127, a MIDI route lets through. Absent means 127." .
+jig:TapPoint a owl:Class ; rdfs:label "Tap point" .
+jig:PreFader a owl:NamedIndividual , jig:TapPoint ;
+    rdfs:label "pre-fader" ;
+    rdfs:comment "The send takes the signal before the track's fader, pan and mute." .
+jig:PostFader a owl:NamedIndividual , jig:TapPoint ;
+    rdfs:label "post-fader" ;
+    rdfs:comment "The send takes the signal after the track's fader, pan and mute." .
+jig:tap a owl:ObjectProperty ; rdfs:domain jig:Send ; rdfs:range jig:TapPoint .
+
+jig:output a owl:ObjectProperty ;
+    rdfs:domain jig:Track ; rdfs:range jig:Track ;
+    rdfs:label "output" ;
+    rdfs:comment """The track this track's output goes to instead of the master. Makes the
+        target a bus. Absent means the master. Cycles are refused.""" .
+
+jig:Marker a owl:Class ;
+    rdfs:label "Marker" ;
+    rdfs:comment "A named position in the arrangement, at jig:atBeat." .
+jig:marker a owl:ObjectProperty ; rdfs:domain jig:Project ; rdfs:range jig:Marker .
+jig:Region a owl:Class ;
+    rdfs:label "Region" ;
+    rdfs:comment "A named range of the arrangement, from trn:startBeat for trn:lengthBeats." .
+jig:region a owl:ObjectProperty ; rdfs:domain jig:Project ; rdfs:range jig:Region .
+
+jig:SignaturePoint a owl:Class ;
+    rdfs:label "Signature point" ;
+    rdfs:comment """A time signature from a given beat onward, which MUST fall on a bar line
+        of the signature before it and after beat zero. The transport's own
+        jig:beatsPerBar and jig:beatUnit hold before the first point.""" .
+jig:signaturePoint a owl:ObjectProperty ; rdfs:domain jig:Transport ; rdfs:range jig:SignaturePoint .
+
+jig:Envelope a owl:Class ;
+    rdfs:label "Envelope" ;
+    rdfs:comment """A parameter's value over time: a target and points keyed by beat. Targets
+        one parameter of one node, or one of three project-level targets.""" .
+jig:envelope a owl:ObjectProperty ; rdfs:domain jig:Project ; rdfs:range jig:Envelope .
+jig:targetNode a owl:ObjectProperty ; rdfs:domain jig:Envelope ; rdfs:range jig:Node .
+jig:targetSymbol a owl:DatatypeProperty ;
+    rdfs:domain jig:Envelope ; rdfs:range xsd:string ;
+    rdfs:comment "The lv2:symbol of the parameter on jig:targetNode." .
+jig:TargetKind a owl:Class ; rdfs:label "Target kind" .
+jig:MasterGain a owl:NamedIndividual , jig:TargetKind ; rdfs:label "master gain" .
+jig:MasterPan a owl:NamedIndividual , jig:TargetKind ; rdfs:label "master pan" .
+jig:Tempo a owl:NamedIndividual , jig:TargetKind ; rdfs:label "tempo" .
+jig:targetKind a owl:ObjectProperty ; rdfs:domain jig:Envelope ; rdfs:range jig:TargetKind .
+jig:EnvelopePoint a owl:Class ; rdfs:label "Envelope point" .
+jig:envelopePoint a owl:ObjectProperty ; rdfs:domain jig:Envelope ; rdfs:range jig:EnvelopePoint .
+jig:pointValue a owl:DatatypeProperty ;
+    rdfs:domain jig:EnvelopePoint ; rdfs:range xsd:decimal ;
+    rdfs:comment "In the target parameter's own units." .
+jig:Curve a owl:Class ; rdfs:label "Curve" .
+jig:Step a owl:NamedIndividual , jig:Curve ; rdfs:label "step" ;
+    rdfs:comment "Holds the value until the next point." .
+jig:Linear a owl:NamedIndividual , jig:Curve ; rdfs:label "linear" ;
+    rdfs:comment "Straight line to the next point." .
+jig:Smooth a owl:NamedIndividual , jig:Curve ; rdfs:label "smooth" ;
+    rdfs:comment "Smoothstep to the next point." .
+jig:curve a owl:ObjectProperty ; rdfs:domain jig:EnvelopePoint ; rdfs:range jig:Curve .
+
+## Editor metadata. Kept in a separate named graph from execution metadata, so
+## that moving a node on screen cannot invalidate a compiled audio graph.
+jig:x a owl:DatatypeProperty ; rdfs:domain jig:Node ; rdfs:range xsd:decimal .
+jig:y a owl:DatatypeProperty ; rdfs:domain jig:Node ; rdfs:range xsd:decimal .
+
+jig:order a owl:DatatypeProperty ;
+    rdfs:domain jig:Track ; rdfs:range xsd:integer ;
+    rdfs:label "order" ;
+    rdfs:comment """Where a person has placed a track in the arrangement, counting from
+        zero. Editor metadata: stated only in the editor graph. A track with none
+        follows the placed ones, in the order it was made.""" .
+
+jig:color a owl:DatatypeProperty ;
+    rdfs:domain jig:Track ; rdfs:range xsd:string ;
+    rdfs:label "colour" ;
+    rdfs:comment """A track's colour as lower case #rrggbb. Editor metadata. Never the
+        only way a track is told apart: its name is always shown.""" .
+
+jig:laneSize a owl:DatatypeProperty ;
+    rdfs:domain jig:Track ; rdfs:range xsd:string ;
+    rdfs:label "lane size" ;
+    rdfs:comment """How tall the track's lane is drawn: collapsed (a thin bar), small, medium or large. Editor
+        metadata. Small when absent: it was medium until 2026-10-10, and a session written before then that
+        said nothing is drawn small now.""" .
+
+jig:laneHeight a owl:DatatypeProperty ;
+    rdfs:domain jig:Track ; rdfs:range xsd:integer ;
+    rdfs:label "lane height" ;
+    rdfs:comment """How tall the track's lane is drawn, in pixels, when it has been dragged to a height of its own.
+        Editor metadata, and when present it replaces the height of the track's jig:laneSize; absent, the lane is the
+        height of its size. A whole number from 24 to 800. Choosing a size again puts the height away.""" .
+
+jig:folder a owl:DatatypeProperty ;
+    rdfs:domain jig:Track ; rdfs:range xsd:string ;
+    rdfs:label "folder" ;
+    rdfs:comment """The name of the folder a track is shown in, one to sixty characters. Editor
+        metadata: stated only in the editor graph, and it changes no routing. Tracks that
+        give the same name are one folder; a track with none is in no folder.""" .
+
+jig:folderCollapsed a owl:DatatypeProperty ;
+    rdfs:domain jig:Track ; rdfs:range xsd:boolean ;
+    rdfs:label "folder collapsed" ;
+    rdfs:comment """True when the folder this track is shown in is hidden down to its bar. Editor metadata.
+        A folder is its tracks' shared name, so the state is stated on each of them and the folder is hidden when
+        any of them says so. Absent means shown.""" .
+
+## -- Bundles and provenance --------------------------------------------------
+##
+## docs/plugin-bundles.md. A bundle is the same plugin as a file. These terms
+## describe the copy rather than the plugin, which is why none of them has
+## jig:WebPlugin as its domain: making a bundle says nothing new about the
+## plugin and must not appear to.
+##
+## Who made it is prov:, and the signature over it is sec:, the W3C security
+## vocabulary that Data Integrity proofs and Multikey are already written in.
+## Only the terms with no existing owner are minted here.
+
+jig:Bundle a owl:Class ;
+    rdfs:subClassOf prov:Entity ;
+    rdfs:label "Bundle" ;
+    rdfs:comment """One copy of a plugin as a file: a flattened profile or a .jig archive.
+        A bundle is a retrieval origin and not an identity, so it is a separate entity
+        from the plugin it carries and is linked to it with prov:wasDerivedFrom. Holding
+        a bundle does not make the holder the authority for the IRI inside it.""" .
+
+jig:Bundling a owl:Class ;
+    rdfs:subClassOf prov:Activity ;
+    rdfs:label "Bundling" ;
+    rdfs:comment """The act of making a bundle: when, by whom, with what tool, and from
+        where the bytes were read. Recorded because a bundle arrives by hand rather than
+        from the origin that minted its IRI, so the one thing a recipient cannot work out
+        for themselves is where it has been.""" .
+
+jig:BundleForm a owl:Class ;
+    rdfs:label "Bundle Form" ;
+    rdfs:comment "Which of the two forms in docs/plugin-bundles.md section 2 a bundle is." .
+
+jig:Archive a jig:BundleForm ;
+    rdfs:label "Archive" ;
+    rdfs:comment "A zip with profile.ttl at its root, which unpacks into a working plugin origin." .
+
+jig:FlattenedProfile a jig:BundleForm ;
+    rdfs:label "Flattened Profile" ;
+    rdfs:comment "A profile whose every jig:location is a data: URI holding the resource itself." .
+
+jig:bundleForm a owl:ObjectProperty ;
+    rdfs:domain jig:Bundle ; rdfs:range jig:BundleForm ;
+    rdfs:label "bundle form" .
+
+jig:canonicalDigest a owl:DatatypeProperty ;
+    rdfs:domain jig:Bundle ; rdfs:range xsd:string ;
+    rdfs:label "canonical digest" ;
+    rdfs:comment """A Subresource Integrity digest, as in sha384-<base64>, over the canonical
+        form of the profile rather than over its bytes. Every file a bundle carries is already
+        tamper evident because the profile states its digest; the profile itself was not, and
+        this is that digest. It is taken over the graph with jig:location omitted, so one
+        digest holds for the same plugin whether it arrived flattened, archived, or from its
+        origin, which is the same rule that makes a bundle a retrieval origin and not an
+        identity. See docs/plugin-bundles.md section 5.""" .
+
+## -- Versioning and authorship -------------------------------------------------
+##
+## A plugin's version is doap:revision, not a jig: term. DOAP is what LV2 itself
+## uses to describe a plugin project, and JigDAW already reuses LV2's
+## conventions for ports, so minting jig:version would be a second name for a
+## thing that already has one.
+##
+## Who wrote it is doap:developer, an IRI rather than trn:vendor's plain string:
+## the two answer different questions. trn:vendor is a display name a catalogue
+## shows; doap:developer is meant to be followed, the way jig:Bundle's
+## prov:wasAttributedTo already is. A plugin served at its own canonical origin
+## carries no jig:Bundle (see "Bundles and provenance" above: that describes a
+## copy, and nothing here is one), so doap:developer on the plugin itself is
+## where "who made this" lives for a plugin that was never bundled.
+##
+## Neither is declared here because neither is ours. Both are listed in
+## src/rdf/Vocabulary.js and constrained in vocabs/shapes.ttl, and this comment
+## exists so that a reader looking for jig:version or a jig: authorship term
+## finds out why there is none.
+
+## -- Foreign plugins ----------------------------------------------------------
+##
+## Contract section 12. A plugin in a format this project does not define, loaded
+## through an adapter, running in the host's document with the host's privileges.
+##
+## jig:ForeignPlugin is deliberately NOT a subclass of jig:WebPlugin. They are
+## disjoint: a native plugin's code cannot reach the page and a foreign one's can,
+## which is the whole distinction, and a subclass would let every shape that
+## governs a loadable native plugin appear to have passed on one.
+
+jig:ForeignPlugin a owl:Class ;
+    owl:disjointWith jig:WebPlugin ;
+    rdfs:label "Foreign Plugin" ;
+    rdfs:comment """A plugin in a format JigDAW does not define, carried in one verified
+        container and started through an adapter. It is outside the guarantees of contract
+        sections 9.1 and 11, which is why it has a class of its own rather than a flag on
+        the native one: a reader who does not know what this class means must not be able
+        to mistake it for something that was sandboxed.""" .
+
+jig:ForeignFormat a owl:Class ;
+    rdfs:label "Foreign Format" ;
+    rdfs:comment "A plugin format an adapter can start. One per adapter, not one per plugin." .
+
+jig:WebAudioModule a jig:ForeignFormat ;
+    rdfs:label "Web Audio Module" ;
+    rdfs:seeAlso <https://www.webaudiomodules.com/> ;
+    rdfs:comment """The WAM 2.0 API. Its entry point is an ES module whose default export is
+        a constructor the host calls, so the plugin runs on the main thread in the host's
+        document. That is the reason foreign plugins are a separate class.""" .
+
+jig:foreignFormat a owl:ObjectProperty ;
+    rdfs:domain jig:ForeignPlugin ; rdfs:range jig:ForeignFormat ;
+    rdfs:label "foreign format" .
+
+jig:container a owl:ObjectProperty ;
+    rdfs:domain jig:ForeignPlugin ; rdfs:range jig:Resource ;
+    rdfs:label "container" ;
+    rdfs:comment """The one archive holding everything the plugin needs. It carries a
+        jig:integrity like any other resource, and it is the only thing verified, because a
+        foreign format has no manifest to enumerate. Everything the plugin loads afterwards
+        resolves inside these bytes or is refused. Contract section 12.3.""" .
+
+jig:entryPoint a owl:DatatypeProperty ;
+    rdfs:domain jig:ForeignPlugin ; rdfs:range xsd:string ;
+    rdfs:label "entry point" ;
+    rdfs:comment "The path inside the container the adapter starts at, such as index.js." .
+
+## -- Scripts ------------------------------------------------------------------
+##
+## docs/project-format.md, "Scripts in a saved session", and docs/livecoding.md. A script a
+## person typed to drive the plugins, saved beside the session in its own document
+## (scripts.ttl), so it is its own named graph with its own provenance and saving it can
+## never touch the project's revision. Saved text only: opening a session never runs it.
+
+jig:Script a owl:Class ;
+    rdfs:label "Script" ;
+    rdfs:comment """The text of a script saved with a session, and the language it is in. A
+        fragment of the session's IRI. It is not part of the project: it has no revision, and
+        it is stored in a document of its own. A host that opens a session MUST NOT run a
+        script found in it; a person runs it, as a person runs any script, and the host
+        checks it in full first.""" .
+
+jig:ScriptLanguage a owl:Class ;
+    rdfs:label "Script language" ;
+    rdfs:comment "A language a script can be in, so a host can tell a script it can run from one it cannot." .
+
+jig:Reel a owl:NamedIndividual , jig:ScriptLanguage ;
+    rdfs:label "Reel" ;
+    rdfs:comment "The livecoding language of docs/livecoding.md, one statement a line, driving the plugins through the same operations the interface uses." .
+
+jig:scriptLanguage a owl:ObjectProperty ;
+    rdfs:domain jig:Script ; rdfs:range jig:ScriptLanguage ;
+    rdfs:label "script language" ;
+    rdfs:comment "The language the script is in. Exactly one." .
+
+jig:scriptSource a owl:DatatypeProperty ;
+    rdfs:domain jig:Script ; rdfs:range xsd:string ;
+    rdfs:label "script source" ;
+    rdfs:comment "The script as typed, every character, including its comments and its line breaks. Exactly one, and never empty." .
+
+## -- Collections ---------------------------------------------------------------
+##
+## docs/plugin-collections.md. A list of plugin IRIs published as one Turtle
+## file, so that a person can hand a host a single URL and get a set of plugins
+## to choose from. Membership is dcterms:hasPart and names are rdfs:label, both
+## reused unchanged, so the only term minted here is the class a host looks for.
+##
+## Proposed upstream and now a subclass of trn:PluginCollection
+## (transmission/vocabs/profile.ttl), since nothing about the shape is
+## specific to a web plugin. Kept as a subclass, TODO.md said, so no
+## collection already published under jig:PluginCollection breaks: it still
+## validates against jig:PluginCollectionShape and still is one, and is now
+## also a trn:PluginCollection for anything that only knows that class.
+
+jig:PluginCollection a owl:Class ;
+    rdfs:subClassOf trn:PluginCollection ;
+    rdfs:label "Plugin Collection" ;
+    rdfs:comment """A named set of plugins, each included by its IRI with dcterms:hasPart
+        and named with rdfs:label in the collection document. A collection is one
+        publisher's opinion about what is worth finding: it confers no trust, carries no
+        code and no digests, and the profile each IRI returns governs wherever the two
+        disagree.""" .
+
+## -- Nested plugins ------------------------------------------------------------
+##
+## docs/nested-plugins.md. A plugin made of other plugins, declared, bundled and
+## installed as one. Members, wires and settings reuse jig:plugin, jig:connection,
+## jig:Endpoint and jig:setting as a project uses them, and the composite's
+## controls are lv2:ports, so only the terms below are new.
+
+jig:CompositePlugin a owl:Class ;
+    rdfs:subClassOf trn:PluginProfile ;
+    rdfs:label "Composite Plugin" ;
+    rdfs:comment """A plugin whose profile declares a graph of other plugins instead of a
+        module and a processor. Not a subclass of jig:WebPlugin, which requires a processor,
+        so a host that does not know composites does not mistake one for a plugin it can
+        load. Its latency and tail are derived from its members and never declared.""" .
+
+jig:Member a owl:Class ;
+    rdfs:label "Member" ;
+    rdfs:comment """One instance of a plugin inside a composite. The counterpart of jig:Node
+        in a project, with no track, because the composite is what is on a track.""" .
+
+jig:member a owl:ObjectProperty ;
+    rdfs:domain jig:CompositePlugin ; rdfs:range jig:Member ;
+    rdfs:label "member" ;
+    rdfs:comment "A member of this composite. Membership is stated here and carries no order." .
+
+jig:pinnedDigest a owl:DatatypeProperty ;
+    rdfs:domain jig:Member ; rdfs:range xsd:string ;
+    rdfs:label "pinned digest" ;
+    rdfs:comment """The jig:canonicalDigest of the profile the composite was made against,
+        as sha384-<base64>. A host MUST refuse the composite when the profile it fetched for
+        this member has another. It is what lets one signature on a composite reach every byte
+        of its members, and a composite whose members are not all pinned cannot be bundled.""" .
+
+jig:drives a owl:ObjectProperty ;
+    rdfs:domain lv2:Port ; rdfs:range jig:Endpoint ;
+    rdfs:label "drives" ;
+    rdfs:comment """The member parameter, as a jig:Endpoint with a jig:portSymbol, that an
+        exposed port of a composite sets. A port may drive several, each given the value
+        unchanged.""" .

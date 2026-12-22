@@ -1,0 +1,1246 @@
+# vocabs/shapes.ttl
+#
+# SHACL shapes every profile is validated against before it is written to the
+# store. JigDAW ingests profiles from origins it does not control, so validation
+# is a gate rather than a diagnostic.
+#
+# Three decisions here were made by trying to validate examples/ and watching
+# what did not happen. Each is a trap that produces a shape which passes
+# everything, which is indistinguishable from a shape that does not run:
+#
+# 1. No sh:sparql. rdf-validate-shacl, the validator this project uses, throws
+#    "Cannot find validator for constraint component sh:SPARQLConstraintComponent"
+#    rather than skipping such a constraint. Everything here is SHACL Core, which
+#    turned out to express all three cross-field rules more precisely anyway.
+#
+# 2. No reliance on the vocabulary being loaded. A profile arrives on its own from
+#    a third-party origin, so nothing here may depend on rdfs:subClassOf or on the
+#    rdf:type of a vocabulary individual. Hence sh:in rather than sh:class for
+#    vocabulary terms, and an explicit target for every concrete resource class
+#    rather than one target on their shared superclass.
+#
+# 3. A conditional rule belongs at node level, not as a property constraint. A
+#    property shape on a path with no values is vacuously satisfied, so
+#    "requires MIDI events" expressed as a constraint on trn:requires passes
+#    exactly the plugins that omit trn:requires entirely.
+#
+# Shapes target jig:WebPlugin, never trn:PluginProfile. The 758 profiles already
+# published at plugin-universe.com are trn:PluginProfile and must stay valid. A
+# profile becomes subject to these constraints only by declaring itself loadable.
+#
+# Note on severity: rdf-validate-shacl reports conforms: false for a violation of
+# warning severity, contrary to SHACL section 3.6. Correct that in the validator,
+# as plugin-universe's ShapeValidator does, or a warning-severity shape aborts an
+# entire harvest over one odd string.
+
+# Shape IRIs are minted in the jig: namespace, following plugin-universe's
+# pu:PluginShape, but they are not vocabulary terms and are deliberately absent
+# from vocabs/jigdaw.ttl. A check that every jig: name used is declared in the
+# vocabulary has to know that, or every shape here reads as an undeclared term.
+
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix jig:  <http://purl.org/stuff/jigdaw/> .
+@prefix trn:  <http://purl.org/stuff/transmissions/> .
+@prefix lv2:  <http://lv2plug.in/ns/lv2core#> .
+@prefix pprops: <http://lv2plug.in/ns/ext/port-props#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix sec:  <https://w3id.org/security#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix doap: <http://usefulinc.com/ns/doap#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+## -- The plugin itself -------------------------------------------------------
+
+jig:WebPluginShape a sh:NodeShape ;
+    sh:targetClass jig:WebPlugin ;
+    rdfs:label "Web plugin shape" ;
+
+    sh:nodeKind sh:IRI ;
+    sh:message "A plugin must be identified by an IRI. A blank node cannot be linked to, cached by identity, or re-ingested without duplicating itself." ;
+
+    sh:property [
+        sh:path doap:revision ;
+        sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:pattern "^[0-9]+\\.[0-9]+\\.[0-9]+" ;
+        sh:message "A version is doap:revision, as a dotted string beginning major.minor.patch. Optional here, because a plugin served from one IRI can be versionless; required by anything that packages the plugin for a format that demands a version, such as bin/wam.js."
+    ] ;
+    sh:property [
+        sh:path doap:developer ;
+        sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "Who wrote this is doap:developer, an IRI, never a name: a name is not something a signature or a search can be checked against. Optional, the way an anonymous provenance record is a real thing rather than a defect."
+    ] ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:message "A plugin needs exactly one name."
+    ] ;
+    sh:property [
+        sh:path rdfs:comment ;
+        sh:minCount 1 ; sh:datatype xsd:string ;
+        sh:severity sh:Warning ;
+        sh:message "A plugin with no description is findable only by name, which is the one thing a searcher usually does not know."
+    ] ;
+    sh:property [
+        sh:path foaf:homepage ;
+        sh:minCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "A plugin must link to a page a person can read, so a machine-readable profile and its human explanation can be joined up."
+    ] ;
+    sh:property [
+        sh:path trn:role ;
+        sh:minCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "A plugin must declare at least one role."
+    ] ;
+    sh:property [
+        sh:path trn:produces ;
+        sh:minCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "A plugin that produces nothing cannot be wired to anything."
+    ] ;
+
+    sh:property [
+        sh:path jig:processor ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A plugin must name exactly one AudioWorklet processor module."
+    ] ;
+    sh:property [ sh:path jig:module ; sh:maxCount 1 ] ;
+    sh:property [
+        sh:path jig:module ;
+        sh:minCount 1 ;
+        sh:severity sh:Warning ;
+        sh:message "No WebAssembly module declared. Permitted, for a plugin whose processing is plain JavaScript, but unusual enough to be worth confirming."
+    ] ;
+    sh:property [ sh:path jig:ui ; sh:maxCount 1 ] ;
+    sh:property [ sh:path jig:skin ; sh:maxCount 1 ; sh:class jig:Skin ; sh:message "A plugin names at most one skin, and it is a jig:Skin resource." ] ;
+
+    sh:property [ sh:path jig:audioInputs   ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ] ;
+    sh:property [ sh:path jig:stateless ; sh:maxCount 1 ; sh:datatype xsd:boolean ] ;
+    sh:property [ sh:path jig:sidechainInput ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ] ;
+    sh:property [ sh:path jig:audioOutputs  ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ] ;
+    sh:property [ sh:path jig:inputChannels ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 1 ] ;
+    sh:property [ sh:path jig:outputChannels; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 1 ] ;
+    sh:property [ sh:path jig:renderQuantum ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 1 ] ;
+    sh:property [ sh:path jig:latencyFrames ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ] ;
+    sh:property [ sh:path jig:latencySeconds ; sh:maxCount 1 ; sh:datatype xsd:decimal ; sh:minInclusive 0 ;
+        sh:message "jig:latencySeconds is one decimal number of seconds, zero or more." ] ;
+    sh:property [ sh:path jig:tailFrames    ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ] .
+
+# A latency in frames and one in seconds agree at one sample rate at most, so a plugin declaring both has said two
+# things and one of them is wrong at every other rate. A shape of its own, so its message is its own.
+jig:LatencyDeclarationShape a sh:NodeShape ;
+    sh:targetClass jig:WebPlugin ;
+    rdfs:label "Latency declaration shape" ;
+    sh:or (
+        [ sh:property [ sh:path jig:latencyFrames ; sh:maxCount 0 ] ]
+        [ sh:property [ sh:path jig:latencySeconds ; sh:maxCount 0 ] ]
+    ) ;
+    sh:message "A plugin declares its latency once: jig:latencyFrames for a delay that is a number of frames at every rate, or jig:latencySeconds for one that is a length of time, never both." .
+
+## -- Skins -------------------------------------------------------------------
+##
+## The skin document is a separate file from the profile, so these shapes are
+## validated against it on its own. They target by the properties used, not by
+## class: the document's subject is its own IRI and need not carry a type.
+
+jig:SkinShape a sh:NodeShape ;
+    sh:targetSubjectsOf jig:artwork , jig:control ;
+    rdfs:label "Skin shape" ;
+    sh:property [
+        sh:path jig:artwork ; sh:minCount 1 ; sh:maxCount 1 ; sh:class jig:Artwork ;
+        sh:message "A skin names exactly one artwork, a jig:Artwork resource."
+    ] ;
+    sh:property [
+        sh:path jig:control ; sh:minCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "A skin binds at least one control. One with none is the generated panel with extra steps."
+    ] .
+
+jig:ArtworkShape a sh:NodeShape ;
+    sh:targetClass jig:Artwork ;
+    rdfs:label "Artwork shape" ;
+    sh:property [
+        sh:path jig:mediaType ; sh:minCount 1 ; sh:hasValue "image/svg+xml" ;
+        sh:message "Skin artwork is SVG: jig:mediaType must be image/svg+xml."
+    ] .
+
+jig:ControlShape a sh:NodeShape ;
+    sh:targetClass jig:RotaryControl , jig:LinearControl , jig:ToggleControl , jig:SelectorControl , jig:ReadoutControl ;
+    rdfs:label "Control shape" ;
+    sh:property [
+        sh:path jig:boundSymbol ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:message "A control names the port it sets by its lv2:symbol, once."
+    ] ;
+    sh:property [
+        sh:path jig:element ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:message "A control names the artwork element it moves by id, once."
+    ] ;
+    sh:property [ sh:path jig:hitElement ; sh:maxCount 1 ; sh:datatype xsd:string ] .
+
+jig:RotaryShape a sh:NodeShape ;
+    sh:targetClass jig:RotaryControl ;
+    rdfs:label "Rotary shape" ;
+    sh:property [ sh:path jig:angleMin ; sh:minCount 1 ; sh:maxCount 1 ; sh:or ( [ sh:datatype xsd:integer ] [ sh:datatype xsd:decimal ] [ sh:datatype xsd:double ] ) ; sh:message "A rotary control needs jig:angleMin, in degrees clockwise." ] ;
+    sh:property [ sh:path jig:angleMax ; sh:minCount 1 ; sh:maxCount 1 ; sh:or ( [ sh:datatype xsd:integer ] [ sh:datatype xsd:decimal ] [ sh:datatype xsd:double ] ) ; sh:message "A rotary control needs jig:angleMax, in degrees clockwise." ] ;
+    sh:property [ sh:path jig:pivotElement ; sh:maxCount 1 ; sh:datatype xsd:string ] .
+
+jig:LinearShape a sh:NodeShape ;
+    sh:targetClass jig:LinearControl ;
+    rdfs:label "Linear shape" ;
+    sh:property [ sh:path jig:trackElement ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:message "A linear control needs jig:trackElement, the element whose length is the travel." ] .
+
+
+## -- Conditional rules, each as its own node shape ---------------------------
+##
+## Separate shapes rather than several sh:or values on one shape, so that each
+## failure reports its own message against its own constraint.
+
+jig:OutputWidthShape a sh:NodeShape ;
+    sh:targetClass jig:WebPlugin ;
+    rdfs:label "Output width shape" ;
+    sh:message "A plugin with audio outputs must declare jig:outputChannels. The host passes outputChannelCount when it constructs the node, and guessing stereo is how a mono plugin ends up silent in one ear." ;
+    sh:or (
+        [ sh:path jig:audioOutputs ; sh:maxCount 0 ]
+        # Saying nothing and saying none are different statements and both mean
+        # there is no width to declare. jig:Abi2 lets a MIDI generator declare
+        # zero outputs explicitly, which is the honest thing for it to do, and
+        # this branch is what stops that honesty being a violation.
+        [ sh:property [ sh:path jig:audioOutputs ; sh:hasValue 0 ] ]
+        [ sh:property [ sh:path jig:outputChannels ; sh:minCount 1 ] ]
+    ) .
+
+jig:MidiCapabilityShape a sh:NodeShape ;
+    sh:targetClass jig:WebPlugin ;
+    rdfs:label "MIDI capability shape" ;
+    sh:message "A plugin that accepts or produces MIDI must declare trn:requires jig:MidiEvents. The Web Audio graph carries no MIDI, so this is a host service rather than a property of an audio connection, and a plugin that does not ask for it has its MIDI go nowhere." ;
+    sh:or (
+        [ sh:node jig:NoMidiShape ]
+        [ sh:property [ sh:path trn:requires ; sh:hasValue jig:MidiEvents ] ]
+    ) .
+
+# Satisfied by a plugin naming no MIDI signal type in either direction. The types
+# are enumerated rather than matched by substring on the IRI, which would be
+# shorter and would also match any future term whose name merely contains "Midi".
+jig:NoMidiShape a sh:NodeShape ;
+    sh:property [
+        sh:path trn:produces ;
+        sh:qualifiedValueShape [ sh:in ( trn:Midi trn:BassMidi trn:DrumMidi trn:MelodyMidi
+                                         trn:HarmonyMidi trn:MultiPartMidi trn:ControlMidi
+                                         trn:MidiCC ) ] ;
+        sh:qualifiedMaxCount 0
+    ] ;
+    sh:property [
+        sh:path trn:accepts ;
+        sh:qualifiedValueShape [ sh:in ( trn:Midi trn:BassMidi trn:DrumMidi trn:MelodyMidi
+                                         trn:HarmonyMidi trn:MultiPartMidi trn:ControlMidi
+                                         trn:MidiCC ) ] ;
+        sh:qualifiedMaxCount 0
+    ] .
+
+jig:MidiOutCapabilityShape a sh:NodeShape ;
+    sh:targetClass jig:WebPlugin ;
+    rdfs:label "MIDI output capability shape" ;
+    sh:message "A plugin that produces MIDI must declare trn:requires jig:MidiOut. Collecting what a plugin emits and delivering it onward is a host service, separate from routing MIDI in: a host may do one and not the other, and a plugin that does not ask has its output go nowhere." ;
+    sh:or (
+        [ sh:node jig:ProducesNoMidiShape ]
+        [ sh:property [ sh:path trn:requires ; sh:hasValue jig:MidiOut ] ]
+    ) .
+
+# Satisfied by a plugin naming no MIDI signal type on trn:produces. Separate from
+# jig:NoMidiShape, which is about either direction: a plugin that accepts MIDI and
+# produces only audio needs jig:MidiEvents and must not be made to ask for
+# jig:MidiOut as well.
+jig:ProducesNoMidiShape a sh:NodeShape ;
+    sh:property [
+        sh:path trn:produces ;
+        sh:qualifiedValueShape [ sh:in ( trn:Midi trn:BassMidi trn:DrumMidi trn:MelodyMidi
+                                         trn:HarmonyMidi trn:MultiPartMidi trn:ControlMidi
+                                         trn:MidiCC ) ] ;
+        sh:qualifiedMaxCount 0
+    ] .
+
+# A module declaring an ABI can be loaded by a host with no JavaScript engine,
+# which means every parameter needs an index: that host has no processor to hold
+# the mapping, and a port's position in the profile is a property of the
+# document rather than of the module.
+jig:DeclaredAbiShape a sh:NodeShape ;
+    sh:targetClass jig:WebPlugin ;
+    rdfs:label "Declared ABI shape" ;
+    sh:message "A plugin whose module declares jig:abi must give every lv2:port a jig:paramIndex, because a host loading the module directly has no processor to map symbols to indices." ;
+    sh:or (
+        [ sh:property [ sh:path ( jig:module jig:abi ) ; sh:maxCount 0 ] ]
+        [ sh:property [ sh:path lv2:port ; sh:qualifiedValueShape [ sh:not [ sh:path jig:paramIndex ; sh:minCount 1 ] ] ; sh:qualifiedMaxCount 0 ] ]
+    ) .
+
+## -- Fetchable files ---------------------------------------------------------
+##
+## Every concrete class is targeted explicitly. Targeting jig:Resource alone would
+## rely on rdfs:subClassOf from the vocabulary being present in the data graph,
+## and a profile validated on its own does not carry it.
+
+jig:ResourceShape a sh:NodeShape ;
+    sh:targetClass jig:Resource , jig:Module , jig:Processor , jig:UserInterface , jig:Skin , jig:Artwork ;
+    rdfs:label "Resource shape" ;
+
+    sh:nodeKind sh:IRI ;
+    sh:message "A resource must have an IRI. Skolemise it as a fragment of the profile IRI rather than using a blank node: blank nodes are not diffable in version control, duplicate themselves on re-ingest, and are awkward to select over." ;
+
+    sh:property [
+        sh:path jig:location ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "A resource must say where it is fetched from."
+    ] ;
+    sh:property [
+        sh:path jig:integrity ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:pattern "^sha(256|384|512)-[A-Za-z0-9+/]+={0,2}$" ;
+        sh:message "Every resource needs a Subresource Integrity digest, as sha384-<base64>. The profile and the code it points at need not share an origin, and the whole install path is a host running code it found by following a link."
+    ] ;
+    sh:property [ sh:path jig:mediaType ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [
+        sh:path jig:userReplaceable ; sh:maxCount 1 ; sh:datatype xsd:boolean ;
+        sh:message "jig:userReplaceable is a boolean: whether a person can load a different file into this asset from the generated panel."
+    ] ;
+    sh:property [
+        sh:path jig:maxBytes ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 1 ;
+        sh:message "jig:maxBytes is a whole number of bytes, at least 1: the size of the buffer a user replaceable asset is held in."
+    ] ;
+    sh:property [
+        sh:path jig:wasmFeature ;
+        sh:in ( jig:Simd128 jig:Threads jig:BulkMemory jig:ExceptionHandling ) ;
+        sh:message "jig:wasmFeature names a WebAssembly feature the vocabulary defines. A host refuses a module needing a feature it lacks (contract section 2.1), so a feature no host has heard of makes the plugin unloadable everywhere."
+    ] .
+
+jig:ProcessorShape a sh:NodeShape ;
+    sh:targetClass jig:Processor ;
+    sh:property [
+        sh:path jig:registeredName ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:message "A processor must declare the name it passes to registerProcessor. There is no way to ask a worklet what it registered, so the host cannot construct the node without it."
+    ] .
+
+## -- Parameters --------------------------------------------------------------
+
+jig:PortShape a sh:NodeShape ;
+    sh:targetObjectsOf lv2:port ;
+    rdfs:label "Port shape" ;
+
+    sh:property [
+        sh:path lv2:symbol ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:pattern "^[a-zA-Z_][a-zA-Z0-9_]*$" ;
+        sh:message "A port needs a symbol usable as an identifier. It becomes the AudioParam name, which automation and the saved project both key on."
+    ] ;
+    sh:property [
+        sh:path lv2:name ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:message "A port needs a human-readable name, because the generated panel has nothing else to print on the control."
+    ] ;
+    sh:property [
+        sh:path rdfs:comment ;
+        sh:maxCount 1 ; sh:datatype xsd:string ; sh:maxLength 240 ;
+        sh:message "A port's rdfs:comment is the help the panel shows when the control is hovered or focused: one string, at most 240 characters, one plain sentence saying what the control does. Two of them, or an essay, cannot be shown in the line the panel has for it."
+    ] ;
+    sh:property [
+        sh:path pprops:displayPriority ;
+        sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ;
+        sh:message "pprops:displayPriority, where a port has one, is a single nonnegative integer. A panel shows the ports that have one first, highest first, so a negative or fractional priority is a priority nothing can order by."
+    ] ;
+    sh:property [
+        sh:path jig:automationRate ;
+        sh:maxCount 1 ;
+        sh:in ( jig:ARate jig:KRate ) ;
+        sh:message "jig:automationRate must be jig:ARate or jig:KRate. Constrained by value rather than by sh:class so that a profile fetched from a third party validates on its own, without the JigDAW vocabulary loaded alongside it."
+    ] ;
+
+    # A default outside its own range is accepted by every parser and produces a
+    # plugin that is wrong the moment it loads, before anyone touches a control.
+    # SHACL Core compares two properties of the same node directly.
+    sh:property [
+        sh:path lv2:default ;
+        sh:greaterThanOrEquals lv2:minimum ;
+        sh:lessThanOrEquals lv2:maximum ;
+        sh:message "A port's lv2:default must lie between its lv2:minimum and lv2:maximum."
+    ] ;
+
+    # A logarithmic scale has no place for zero or below, so a port that asks for one needs a minimum above zero. Written as
+    # core sh:or (not logarithmic, or minimum above zero) because a sh:sparql constraint is not run by every validator.
+    sh:or (
+        [ sh:not [ sh:property [ sh:path lv2:portProperty ; sh:hasValue pprops:logarithmic ] ] ]
+        [ sh:property [ sh:path lv2:minimum ; sh:minExclusive 0 ] ]
+    ) ;
+    sh:message "A port marked pprops:logarithmic needs an lv2:minimum above zero, since a logarithmic scale has no zero." .
+
+# A trigger (contract section 5.6) is pressed by holding its maximum for one render quantum and then its default, so a
+# trigger whose default is its maximum is a button that does nothing. A shape of its own, because a node shape has one
+# sh:message and PortShape's is the logarithmic one. Core sh:or, for the reason given above.
+jig:TriggerPortShape a sh:NodeShape ;
+    sh:targetObjectsOf lv2:port ;
+    rdfs:label "Trigger port shape" ;
+    sh:or (
+        [ sh:not [ sh:property [ sh:path lv2:portProperty ; sh:hasValue pprops:trigger ] ] ]
+        [ sh:property [ sh:path lv2:default ; sh:lessThan lv2:maximum ] ]
+    ) ;
+    sh:message "A port marked pprops:trigger needs an lv2:default below its lv2:maximum: a press holds the maximum for one render quantum, and a press to the value it already holds is not heard." .
+
+jig:ControlPadShape a sh:NodeShape ;
+    sh:targetClass jig:ControlPad ;
+    rdfs:label "Control pad shape" ;
+    sh:nodeKind sh:IRI ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:message "A control pad needs a name, because the panel draws it as a labelled group and a screen reader has nothing else to call it."
+    ] ;
+    sh:property [
+        sh:path jig:padX ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+        sh:node jig:PadPortShape ;
+        sh:message "A control pad needs exactly one jig:padX, naming a port of this plugin that has a symbol."
+    ] ;
+    sh:property [
+        sh:path jig:padY ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+        sh:node jig:PadPortShape ;
+        sh:message "A control pad needs exactly one jig:padY, naming a port of this plugin that has a symbol."
+    ] ;
+    sh:property [
+        sh:path jig:padXLow ;
+        sh:maxCount 1 ; sh:datatype xsd:string ; sh:maxLength 24 ;
+        sh:message "An end label on a pad is one short string, at most 24 characters: it is drawn at the end of an axis."
+    ] ;
+    sh:property [ sh:path jig:padXHigh ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:maxLength 24 ; sh:message "An end label on a pad is one short string, at most 24 characters." ] ;
+    sh:property [ sh:path jig:padYLow ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:maxLength 24 ; sh:message "An end label on a pad is one short string, at most 24 characters." ] ;
+    sh:property [ sh:path jig:padYHigh ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:maxLength 24 ; sh:message "An end label on a pad is one short string, at most 24 characters." ] ;
+    sh:property [
+        sh:path jig:padChoice ;
+        sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+        sh:node jig:PadPortShape ;
+        sh:message "A pad's choice, where it has one, is one port of this plugin that has a symbol."
+    ] ;
+    sh:property [
+        sh:path jig:padX ;
+        sh:disjoint jig:padY ;
+        sh:message "A pad's two axes are two different ports: one port on both axes is a diagonal line, not a pad."
+    ] .
+
+# What the axes of a pad point at: a port declared in the same document, which has a symbol. A name for a port that is not there would
+# be a pad that moves nothing.
+jig:PadPortShape a sh:NodeShape ;
+    rdfs:label "Pad port shape" ;
+    sh:property [
+        sh:path lv2:symbol ;
+        sh:minCount 1 ;
+        sh:message "A pad axis must name a port declared in this profile, with an lv2:symbol."
+    ] .
+
+jig:WebPluginPadShape a sh:NodeShape ;
+    sh:targetSubjectsOf jig:pad ;
+    rdfs:label "Plugin pad shape" ;
+    sh:property [
+        sh:path jig:pad ;
+        sh:nodeKind sh:IRI ; sh:class jig:ControlPad ;
+        sh:message "jig:pad must name a resource typed jig:ControlPad."
+    ] .
+
+## -- Projects ----------------------------------------------------------------
+
+jig:ProjectShape a sh:NodeShape ;
+    sh:targetClass jig:Project ;
+    sh:nodeKind sh:IRI ;
+    sh:property [
+        sh:path jig:revision ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ;
+        sh:message "A project must carry a revision. Every changeset is checked against it, so a project without one cannot be edited safely by more than one surface."
+    ] ;
+    sh:property [ sh:path rdfs:label ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path dcterms:creator ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path rdfs:comment ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path jig:alignTracks ; sh:maxCount 1 ; sh:datatype xsd:boolean ; sh:message "A project says at most once, with true or false, whether its tracks are lined up." ] ;
+    sh:property [ sh:path jig:transport ; sh:maxCount 1 ] ;
+    sh:property [ sh:path jig:node ; sh:nodeKind sh:IRI ] ;
+    sh:property [ sh:path jig:track ; sh:nodeKind sh:IRI ] ;
+    sh:property [ sh:path jig:connection ; sh:nodeKind sh:IRI ] ;
+    sh:property [
+        sh:path jig:master ; sh:maxCount 1 ;
+        sh:message "A project has at most one master."
+    ] .
+
+jig:TransportShape a sh:NodeShape ;
+    sh:targetClass jig:Transport ;
+    sh:property [
+        sh:path jig:beatsPerBar ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 1 ;
+        sh:message "A bar has at least one beat."
+    ] ;
+    sh:property [
+        sh:path jig:beatUnit ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 1 ;
+        sh:message "A beat unit is a note value: 1, 2, 4, 8, 16."
+    ] ;
+    # A loop that ends before it starts is accepted by every parser and produces
+    # a transport that either never advances or runs backwards, depending on who
+    # reads it first. SHACL Core compares two properties of one node directly.
+    sh:property [
+        sh:path jig:loopStart ;
+        sh:maxCount 1 ; sh:minInclusive 0 ;
+        sh:lessThan jig:loopEnd ;
+        sh:message "A loop must start before it ends."
+    ] ;
+    sh:property [ sh:path jig:loopEnd ; sh:maxCount 1 ] ;
+    sh:property [ sh:path jig:loopEnabled ; sh:maxCount 1 ; sh:datatype xsd:boolean ] ;
+    sh:property [
+        sh:path jig:launchQuantise ; sh:maxCount 1 ; sh:in ( "none" "beat" "bar" "2bars" "4bars" ) ;
+        sh:message "A launch quantisation is none, beat, bar, 2bars or 4bars."
+    ] .
+
+jig:NodeShape_ a sh:NodeShape ;
+    sh:targetClass jig:Node ;
+    sh:nodeKind sh:IRI ;
+    sh:property [
+        sh:path jig:plugin ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+        sh:pattern "^https://" ;
+        sh:message "A node must name the plugin it instantiates, by a dereferenceable https IRI. That is what lets a project be reopened on a machine that has never seen the plugin."
+    ] ;
+    sh:property [ sh:path jig:nodeState ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path jig:bypassed ; sh:maxCount 1 ; sh:datatype xsd:boolean ; sh:message "A node is bypassed or it is not: jig:bypassed is one true or false." ] ;
+    sh:property [
+        sh:path jig:onTrack ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:or ( [ sh:class jig:Track ] [ sh:class jig:Master ] ) ;
+        sh:message "A node must be on exactly one track, or on the master. That is where its sound goes: a node on none would be heard by nobody, and on two would be summed twice."
+    ] .
+
+jig:TrackShape a sh:NodeShape ;
+    sh:targetClass jig:Track ;
+    sh:nodeKind sh:IRI ;
+    sh:property [ sh:path rdfs:label ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [
+        sh:path jig:gain ;
+        sh:maxCount 1 ; sh:datatype xsd:decimal ; sh:minInclusive 0 ;
+        sh:message "Gain is linear and cannot be negative. A negative gain is an inverted signal, which is a plugin's job and not a mixer's."
+    ] ;
+    sh:property [
+        sh:path jig:pan ;
+        sh:maxCount 1 ; sh:datatype xsd:decimal ;
+        sh:minInclusive -1 ; sh:maxInclusive 1 ;
+        sh:message "Pan runs from -1.0 to 1.0, as StereoPannerNode takes it."
+    ] ;
+    sh:property [ sh:path jig:muted  ; sh:maxCount 1 ; sh:datatype xsd:boolean ] ;
+    sh:property [ sh:path jig:soloed ; sh:maxCount 1 ; sh:datatype xsd:boolean ] ;
+    sh:property [ sh:path jig:armed ; sh:maxCount 1 ; sh:datatype xsd:boolean ; sh:message "A track is armed or it is not: jig:armed is one true or false." ] ;
+    sh:property [ sh:path jig:routedAudioMuted ; sh:maxCount 1 ; sh:datatype xsd:boolean ] ;
+    sh:property [ sh:path jig:renderLatencySeconds ; sh:maxCount 1 ; sh:datatype xsd:decimal ; sh:minInclusive 0 ] ;
+    sh:property [ sh:path jig:freezeState ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path jig:recordSource ; sh:maxCount 1 ; sh:in ( "midi" "audio" ) ; sh:message "jig:recordSource is \"midi\" or \"audio\", once." ] ;
+    sh:property [
+        sh:path jig:midiInput ;
+        sh:maxCount 1 ; sh:class jig:Node ;
+        sh:message "A track's MIDI clips play into one node, and it must be a node of the project."
+    ] ;
+    sh:property [
+        sh:path jig:audioInput ;
+        sh:maxCount 1 ; sh:class jig:Node ;
+        sh:message "A track's audio clips play into one node, and it must be a node of the project."
+    ] ;
+    sh:property [ sh:path jig:clip ; sh:nodeKind sh:IRI ] .
+
+# Placement, shared by both kinds of clip. Two targets rather than jig:Clip,
+# because a clip is typed by what it holds and the validator does not infer
+# rdfs:subClassOf.
+jig:ClipShape a sh:NodeShape ;
+    sh:targetClass jig:MidiClip , jig:AudioClip ;
+    sh:nodeKind sh:IRI ;
+    sh:property [
+        sh:path trn:startBeat ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 0 ;
+        sh:message "A clip starts at one beat, at or after the start of the transport."
+    ] ;
+    sh:property [
+        sh:path trn:lengthBeats ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:minExclusive 0 ;
+        sh:message "A clip has a length greater than zero. A clip of no length is never heard and cannot be selected."
+    ] ;
+    sh:property [
+        sh:path jig:muted ;
+        sh:maxCount 1 ; sh:datatype xsd:boolean ;
+        sh:message "A clip is muted or it is not: jig:muted is one true or false."
+    ] ;
+    sh:property [
+        sh:path jig:loopBeats ; sh:maxCount 1 ; sh:datatype xsd:decimal ; sh:minExclusive 0 ;
+        sh:message "A clip's loop length is one decimal above zero, in beats."
+    ] ;
+    sh:property [
+        sh:path jig:locked ;
+        sh:maxCount 1 ; sh:datatype xsd:boolean ;
+        sh:message "A clip is locked or it is not: jig:locked is one true or false."
+    ] ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ; sh:maxLength 200 ;
+        sh:message "A clip has at most one name, a string of 1 to 200 characters (CLIP_LABEL_MAX in src/model/ProjectRules.js)."
+    ] .
+
+jig:MidiClipShape a sh:NodeShape ;
+    sh:targetClass jig:MidiClip ;
+    sh:property [
+        sh:path jig:scene ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ;
+        sh:message "A clip's launcher scene is one whole number from zero."
+    ] ;
+    sh:property [
+        sh:path jig:note ;
+        sh:nodeKind sh:IRI ; sh:class jig:Note ;
+        sh:message "A MIDI clip's notes are named jig:Note resources, never blank nodes or a list."
+    ] ;
+    sh:property [
+        sh:path jig:controllerEvent ;
+        sh:nodeKind sh:IRI ;
+        sh:or ( [ sh:class jig:ControllerEvent ] [ sh:class jig:PitchBendEvent ] ) ;
+        sh:message "A MIDI clip's controller and pitch bend events are named resources, never blank nodes or a list."
+    ] .
+
+jig:ControllerEventShape a sh:NodeShape ;
+    sh:targetClass jig:ControllerEvent ;
+    sh:nodeKind sh:IRI ;
+    sh:property [
+        sh:path trn:startBeat ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 0 ;
+        sh:message "A controller event is at one beat, relative to the start of its clip and not before it."
+    ] ;
+    sh:property [
+        sh:path jig:controller ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:maxInclusive 127 ;
+        sh:message "A controller event names one MIDI controller, 0 to 127."
+    ] ;
+    sh:property [
+        sh:path jig:value ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:maxInclusive 127 ;
+        sh:message "A controller event has one whole value, 0 to 127."
+    ] .
+
+jig:PitchBendEventShape a sh:NodeShape ;
+    sh:targetClass jig:PitchBendEvent ;
+    sh:nodeKind sh:IRI ;
+    sh:property [
+        sh:path trn:startBeat ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 0 ;
+        sh:message "A pitch bend event is at one beat, relative to the start of its clip and not before it."
+    ] ;
+    sh:property [
+        sh:path jig:bend ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive -8192 ; sh:maxInclusive 8191 ;
+        sh:message "A pitch bend event has one whole position, -8192 to 8191."
+    ] .
+
+jig:AudioClipShape a sh:NodeShape ;
+    sh:targetClass jig:AudioClip ;
+    sh:property [
+        sh:path jig:source ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "An audio clip names the file it plays by IRI. The audio is referred to, never embedded."
+    ] ;
+    sh:property [
+        sh:path jig:offsetSeconds ;
+        sh:maxCount 1 ; sh:minInclusive 0 ;
+        sh:message "An audio clip's offset into its source is at or after the start of the file."
+    ] ;
+    sh:property [
+        sh:path jig:fadeInBeats ;
+        sh:maxCount 1 ; sh:minInclusive 0 ;
+        sh:message "A fade in has a length of zero or more beats."
+    ] ;
+    sh:property [
+        sh:path jig:fadeOutBeats ;
+        sh:maxCount 1 ; sh:minInclusive 0 ;
+        sh:message "A fade out has a length of zero or more beats."
+    ] .
+
+jig:NoteShape a sh:NodeShape ;
+    sh:targetClass jig:Note ;
+    sh:nodeKind sh:IRI ;
+    sh:property [
+        sh:path trn:startBeat ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 0 ;
+        sh:message "A note starts at one beat, relative to the start of its clip and not before it."
+    ] ;
+    sh:property [
+        sh:path trn:lengthBeats ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:minExclusive 0 ;
+        sh:message "A note has a length greater than zero, or its note off arrives with its note on."
+    ] ;
+    sh:property [
+        sh:path trn:pitch ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ;
+        sh:minInclusive 0 ; sh:maxInclusive 127 ;
+        sh:message "A note's pitch is a MIDI note number, 0 to 127."
+    ] ;
+    sh:property [
+        sh:path trn:velocity ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ;
+        sh:minInclusive 1 ; sh:maxInclusive 127 ;
+        sh:message "A note's velocity is 1 to 127. MIDI reads a note on of velocity 0 as a note off."
+    ] ;
+    sh:property [
+        sh:path jig:chance ;
+        sh:maxCount 1 ; sh:minExclusive 0 ; sh:maxInclusive 1 ;
+        sh:message "A note's chance of playing is above 0 and at most 1. Absent means it always plays."
+    ] .
+
+jig:ConnectionShape a sh:NodeShape ;
+    sh:targetClass jig:Connection ;
+    sh:nodeKind sh:IRI ;
+    sh:property [
+        sh:path jig:from ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A connection needs exactly one source endpoint."
+    ] ;
+    sh:property [
+        sh:path jig:to ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A connection needs exactly one destination endpoint."
+    ] ;
+    sh:property [ sh:path jig:lowNote ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:maxInclusive 127 ; sh:message "A route's lowest note is a MIDI note, from 0 to 127." ] ;
+    sh:property [ sh:path jig:highNote ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:maxInclusive 127 ; sh:message "A route's highest note is a MIDI note, from 0 to 127." ] ;
+    sh:property [
+        sh:path jig:signalKind ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "A connection must say what travels along it. An audio edge and a host-routed MIDI edge look identical in the graph and are handled by different machinery."
+    ] .
+
+jig:EndpointShape a sh:NodeShape ;
+    sh:targetClass jig:Endpoint ;
+    sh:property [
+        sh:path jig:endpointNode ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "An endpoint must name its node."
+    ] ;
+    # Exactly one way of naming the port. A numbered audio port and a named
+    # parameter are different things, and an endpoint carrying both is ambiguous
+    # in a way nothing downstream can resolve.
+    sh:xone (
+        [ sh:property [ sh:path jig:portIndex  ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ] ]
+        [ sh:property [ sh:path jig:portSymbol ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ]
+    ) ;
+    sh:message "An endpoint must give exactly one of jig:portIndex, for an audio or MIDI port, or jig:portSymbol, for a parameter." .
+
+jig:ParameterSettingShape a sh:NodeShape ;
+    sh:targetClass jig:ParameterSetting ;
+    sh:property [
+        sh:path jig:symbol ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:pattern "^[a-zA-Z_][a-zA-Z0-9_]*$" ;
+        sh:message "A setting is addressed by lv2:symbol. An index is a property of a build; a symbol is a property of the plugin."
+    ] ;
+    sh:property [
+        sh:path jig:value ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:message "A setting without a value is not a setting."
+    ] .
+
+jig:TempoPointShape a sh:NodeShape ;
+    sh:targetClass jig:TempoPoint ;
+    sh:property [
+        sh:path jig:atBeat ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 0 ;
+        sh:message "A tempo point is keyed by the beat it takes effect at. That key is what orders the tempo map, in place of a list."
+    ] ;
+    sh:property [
+        sh:path jig:bpm ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:minExclusive 0 ;
+        sh:message "A tempo point needs a tempo greater than zero."
+    ] .
+
+## -- The track view (docs/track-view-terms.md) --------------------------------
+##
+## That a signature change falls on a bar line, that a send does not close a loop
+## of tracks, and that an envelope value is in its parameter's range are not
+## expressible here. The model refuses them (src/model/ArrangementOps.js).
+
+jig:MasterShape a sh:NodeShape ;
+    sh:targetClass jig:Master ;
+    sh:property [ sh:path jig:gain ; sh:maxCount 1 ; sh:minInclusive 0 ; sh:message "Master gain is linear and cannot be negative." ] ;
+    sh:property [ sh:path jig:pan ; sh:maxCount 1 ; sh:minInclusive -1 ; sh:maxInclusive 1 ; sh:message "Master pan is between -1 and 1." ] ;
+    sh:property [ sh:path jig:muted ; sh:maxCount 1 ; sh:datatype xsd:boolean ] ;
+    sh:property [
+        sh:path jig:audioInput ;
+        sh:maxCount 1 ; sh:class jig:Node ;
+        sh:message "The mix of every track arrives at one node on the master, and it must be a node of the project."
+    ] .
+
+jig:SendShape a sh:NodeShape ;
+    sh:targetClass jig:Send ;
+    sh:property [
+        sh:path jig:sendFrom ; sh:minCount 1 ; sh:maxCount 1 ; sh:class jig:Track ;
+        sh:message "A send comes from exactly one track."
+    ] ;
+    sh:property [
+        sh:path jig:sendTo ; sh:minCount 1 ; sh:maxCount 1 ; sh:class jig:Track ;
+        sh:disjoint jig:sendFrom ;
+        sh:message "A send goes to exactly one track, and not the one it comes from."
+    ] ;
+    sh:property [ sh:path jig:level ; sh:maxCount 1 ; sh:minInclusive 0 ; sh:message "A send has a level of zero or more." ] ;
+    sh:property [
+        sh:path jig:tap ; sh:maxCount 1 ; sh:in ( jig:PreFader jig:PostFader ) ;
+        sh:message "A send takes its signal pre-fader or post-fader, and nothing else."
+    ] ;
+    sh:property [ sh:path jig:lowNote ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:maxInclusive 127 ; sh:message "A route's lowest note is a MIDI note, from 0 to 127." ] ;
+    sh:property [ sh:path jig:highNote ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:maxInclusive 127 ; sh:message "A route's highest note is a MIDI note, from 0 to 127." ] ;
+    sh:property [
+        sh:path jig:signalKind ; sh:maxCount 1 ; sh:in ( trn:Audio trn:Midi ) ;
+        sh:message "A send carries audio, which is what it does when it says nothing, or MIDI."
+    ] ;
+    # Audio has a level and a tap, which MIDI has no meaning for, so a send is one or the other.
+    sh:or (
+        [ sh:property [ sh:path jig:signalKind ; sh:hasValue trn:Midi ] ]
+        [ sh:property [ sh:path jig:level ; sh:minCount 1 ] ; sh:property [ sh:path jig:tap ; sh:minCount 1 ] ]
+    ) ;
+    sh:message "A send is MIDI, or audio with a level and a tap." .
+
+jig:MarkerShape a sh:NodeShape ;
+    sh:targetClass jig:Marker ;
+    sh:property [ sh:path jig:atBeat ; sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 0 ; sh:message "A marker sits at one beat, at or after zero." ] .
+
+jig:RegionShape a sh:NodeShape ;
+    sh:targetClass jig:Region ;
+    sh:property [ sh:path trn:startBeat ; sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 0 ; sh:message "A region starts at one beat, at or after zero." ] ;
+    sh:property [ sh:path trn:lengthBeats ; sh:minCount 1 ; sh:maxCount 1 ; sh:minExclusive 0 ; sh:message "A region lasts longer than no time." ] .
+
+jig:SignaturePointShape a sh:NodeShape ;
+    sh:targetClass jig:SignaturePoint ;
+    sh:property [ sh:path jig:atBeat ; sh:minCount 1 ; sh:maxCount 1 ; sh:minExclusive 0 ; sh:message "A signature point comes after beat zero." ] ;
+    sh:property [ sh:path jig:beatsPerBar ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 1 ; sh:message "A bar has at least one beat." ] ;
+    sh:property [ sh:path jig:beatUnit ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 1 ; sh:message "A beat unit is a note value." ] .
+
+jig:EnvelopeShape a sh:NodeShape ;
+    sh:targetClass jig:Envelope ;
+    sh:xone (
+        [ sh:property [ sh:path jig:targetNode ; sh:minCount 1 ; sh:maxCount 1 ] ;
+          sh:property [ sh:path jig:targetSymbol ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ]
+        [ sh:property [ sh:path jig:targetKind ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( jig:MasterGain jig:MasterPan jig:Tempo ) ] ]
+    ) ;
+    sh:message "An envelope targets either a parameter of one node (jig:targetNode with jig:targetSymbol) or one project-level target (jig:targetKind), and not both." .
+
+jig:EnvelopePointShape a sh:NodeShape ;
+    sh:targetClass jig:EnvelopePoint ;
+    sh:property [ sh:path jig:atBeat ; sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 0 ; sh:message "An envelope point is keyed by the beat it takes effect at." ] ;
+    sh:property [ sh:path jig:pointValue ; sh:minCount 1 ; sh:maxCount 1 ; sh:message "An envelope point carries a value." ] ;
+    sh:property [
+        sh:path jig:curve ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( jig:Step jig:Linear jig:Smooth ) ;
+        sh:message "An envelope point is stepped, linear or smooth."
+    ] .
+
+## -- The editor graph ----------------------------------------------------------
+##
+## What a person arranges and the compiled graph never reads: where a node sits, and how a track is laid out
+## (docs/project-format.md). The editor document types none of its subjects, so these shapes target by the
+## property each subject carries rather than by class. A reader still drops what names nothing in the
+## project; these say what a value may be, which readEditor does not check.
+
+jig:EditorPositionShape a sh:NodeShape ;
+    sh:targetSubjectsOf jig:x , jig:y ;
+    sh:property [ sh:path jig:x ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:decimal ; sh:message "A node position has one x, a decimal, and a y with it." ] ;
+    sh:property [ sh:path jig:y ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:decimal ; sh:message "A node position has one y, a decimal, and an x with it." ] .
+
+jig:EditorOrderShape a sh:NodeShape ;
+    sh:targetSubjectsOf jig:order ;
+    sh:property [ sh:path jig:order ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:message "A track's place in the arrangement is one whole number, from zero." ] .
+
+jig:EditorLaneSizeShape a sh:NodeShape ;
+    sh:targetSubjectsOf jig:laneSize ;
+    sh:property [ sh:path jig:laneSize ; sh:maxCount 1 ; sh:in ( "collapsed" "small" "medium" "large" ) ; sh:message "A lane is collapsed, small, medium or large." ] .
+
+jig:EditorLaneHeightShape a sh:NodeShape ;
+    sh:targetSubjectsOf jig:laneHeight ;
+    sh:property [ sh:path jig:laneHeight ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 24 ; sh:maxInclusive 800 ; sh:message "A lane dragged to a height of its own is one whole number of pixels, from 24 to 800." ] .
+
+jig:EditorFolderShape a sh:NodeShape ;
+    sh:targetSubjectsOf jig:folder ;
+    sh:property [ sh:path jig:folder ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ; sh:maxLength 60 ; sh:message "A folder name is one string of 1 to 60 characters." ] .
+
+jig:EditorFolderCollapsedShape a sh:NodeShape ;
+    sh:targetSubjectsOf jig:folderCollapsed ;
+    sh:property [ sh:path jig:folderCollapsed ; sh:maxCount 1 ; sh:datatype xsd:boolean ; sh:message "A folder is collapsed or not: one true or false." ] .
+
+jig:EditorColorShape a sh:NodeShape ;
+    sh:targetSubjectsOf jig:color ;
+    sh:property [ sh:path jig:color ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^#[0-9a-f]{6}$" ; sh:message "A colour is one string of the form #rrggbb in lower case." ] .
+
+## -- Bundles, provenance and signatures ---------------------------------------
+##
+## docs/plugin-bundles.md sections 5 and 6. These constrain the record a bundle
+## carries about itself, not the plugin, which is why nothing here targets
+## jig:WebPlugin: a bundle says nothing new about the plugin and must not be able
+## to appear to.
+##
+## The flattened form puts this record in the same document as the profile, so
+## these shapes run over a profile that a host is about to load. A bundle whose
+## provenance is malformed is refused before its code is fetched, for the same
+## reason a malformed profile is.
+
+jig:BundleShape a sh:NodeShape ;
+    sh:targetClass jig:Bundle ;
+    rdfs:label "Bundle shape" ;
+
+    sh:nodeKind sh:IRI ;
+    sh:message "A bundle must have an IRI. It is skolemised as a fragment of the provenance document, because a blank node has no canonical form and so cannot be signed." ;
+
+    sh:property [
+        sh:path prov:wasDerivedFrom ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "A bundle must name the plugin it is a copy of. A bundle is a retrieval origin and not an identity, so the two are separate nodes and the link between them is stated."
+    ] ;
+    sh:property [
+        sh:path jig:bundleForm ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:in ( jig:Archive jig:FlattenedProfile ) ;
+        sh:message "A bundle is either an archive or a flattened profile. Anything else is a form no host has been told how to open."
+    ] ;
+    sh:property [
+        sh:path jig:canonicalDigest ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:pattern "^sha(256|384|512)-[A-Za-z0-9+/]+={0,2}$" ;
+        sh:message "A bundle must state the canonical digest of the profile it carries, as sha384-<base64>. Without it the files are tamper evident and the profile that names them is not."
+    ] ;
+    sh:property [
+        sh:path prov:wasGeneratedBy ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "A bundle must name the act that made it, which is where when and by whom are recorded."
+    ] .
+
+jig:BundlingShape a sh:NodeShape ;
+    sh:targetClass jig:Bundling ;
+    rdfs:label "Bundling shape" ;
+
+    sh:nodeKind sh:IRI ;
+    sh:property [
+        sh:path prov:used ;
+        sh:minCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "Bundling used a profile, and the record says which."
+    ] ;
+    sh:property [
+        sh:path prov:endedAtTime ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+        sh:message "A provenance record states when. It is the one fact in a bundle that is not reproducible, and the only reason the record cannot be derived from the plugin."
+    ] ;
+    sh:property [
+        sh:path prov:wasAssociatedWith ;
+        sh:minCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "A provenance record names the tool that made the bundle. Who made it, prov:wasAttributedTo, is optional: an anonymous bundle is a real thing and a host reports it as anonymous rather than refusing it."
+    ] ;
+    sh:property [
+        sh:path prov:wasAttributedTo ;
+        sh:nodeKind sh:IRI ;
+        sh:message "Attribution is to an IRI, not to a name. A name is not something a signature can be checked against."
+    ] .
+
+jig:ProofShape a sh:NodeShape ;
+    sh:targetClass sec:DataIntegrityProof ;
+    rdfs:label "Proof shape" ;
+
+    sh:nodeKind sh:IRI ;
+    sh:property [
+        sh:path sec:cryptosuite ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:in ( "jigdaw-eddsa-2026" ) ;
+        sh:message "JigDAW defines one cryptosuite, jigdaw-eddsa-2026. A proof naming another is one this host cannot check, and a proof it cannot check is worse than none because it looks like one."
+    ] ;
+    sh:property [
+        sh:path sec:verificationMethod ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "A proof names the key it was made with, as an IRI that can be dereferenced. The key inside a bundle is a copy; the IRI is the claim about whose key it is."
+    ] ;
+    sh:property [
+        sh:path sec:proofValue ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:pattern "^z[1-9A-HJ-NP-Za-km-z]+$" ;
+        sh:message "A proof value is multibase base58btc, which begins with z."
+    ] ;
+    sh:property [
+        sh:path dcterms:created ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+        sh:message "A proof states when it was made. It is covered by the signature, so it is a statement rather than a decoration."
+    ] .
+
+jig:MultikeyShape a sh:NodeShape ;
+    sh:targetClass sec:Multikey ;
+    rdfs:label "Multikey shape" ;
+
+    sh:nodeKind sh:IRI ;
+    sh:property [
+        sh:path sec:publicKeyMultibase ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:pattern "^z6Mk[1-9A-HJ-NP-Za-km-z]+$" ;
+        sh:message "A public key is an Ed25519 Multikey: multibase base58btc of the key behind its multicodec prefix, which is what makes it begin z6Mk. A bare base64 key would be indistinguishable from a key of another kind."
+    ] .
+
+## -- Foreign plugins ----------------------------------------------------------
+##
+## Contract section 12. These are NOT a relaxation of the native shapes: they are
+## a separate target, because jig:ForeignPlugin and jig:WebPlugin are disjoint.
+## A profile declaring both is refused by jig:NotBothKindsShape below, which is
+## the one rule here that matters most: it is what stops a foreign plugin being
+## presented as something that was sandboxed.
+
+jig:ForeignPluginShape a sh:NodeShape ;
+    sh:targetClass jig:ForeignPlugin ;
+    rdfs:label "Foreign plugin shape" ;
+
+    sh:nodeKind sh:IRI ;
+    sh:message "A foreign plugin must be identified by an IRI, like any other plugin." ;
+
+    sh:property [
+        sh:path rdfs:label ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:message "A foreign plugin needs a name, because a host must mark it wherever it appears and a mark with nothing to name is no use."
+    ] ;
+    sh:property [
+        sh:path jig:foreignFormat ;
+        sh:minCount 1 ; sh:maxCount 1 ;
+        sh:in ( jig:WebAudioModule ) ;
+        sh:message "A foreign plugin must name a format an adapter speaks. An unrecognised format is one no adapter can start, and a host must refuse it rather than guess."
+    ] ;
+    sh:property [
+        sh:path jig:container ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "A foreign plugin must carry exactly one container. One is what makes a single digest meaningful; two would reintroduce the enumeration problem the container exists to answer."
+    ] ;
+    sh:property [
+        sh:path jig:entryPoint ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        # Every segment must begin with something that is not a dot, which is
+        # what rejects "..". The first version of this pattern allowed dots
+        # anywhere in a segment, so "../elsewhere/index.js" matched it happily
+        # and the counterexample still produced the expected number of
+        # violations, by way of a different constraint. Found by checking which
+        # rule fired rather than how many did.
+        sh:pattern "^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$" ;
+        sh:message "The entry point is a relative path inside the container. An absolute path, or any segment beginning with a dot, could resolve outside the verified bytes, which contract section 12.3 forbids."
+    ] ;
+    sh:property [
+        sh:path jig:module ;
+        sh:maxCount 0 ;
+        sh:message "A foreign plugin has no jig:module. Its code is inside its container and the host does not know its shape."
+    ] ;
+    sh:property [
+        sh:path jig:processor ;
+        sh:maxCount 0 ;
+        sh:message "A foreign plugin has no jig:processor. It brings its own, inside the container."
+    ] .
+
+## The disjointness, as a constraint rather than only as an owl: axiom, because
+## nothing validating a profile loads the vocabulary.
+jig:NotBothKindsShape a sh:NodeShape ;
+    sh:targetClass jig:ForeignPlugin ;
+    rdfs:label "Not both kinds" ;
+    sh:not [ sh:class jig:WebPlugin ] ;
+    sh:message "A plugin is native or foreign and cannot be both. A native plugin's code cannot reach the host document and a foreign plugin's can; declaring both would claim a guarantee that does not hold." .
+
+## The container is an ordinary resource and is verified like one. Stated here
+## rather than left to jig:ResourceShape, because that shape is targeted at the
+## three native resource classes and a container is none of them.
+jig:ContainerShape a sh:NodeShape ;
+    sh:targetObjectsOf jig:container ;
+    rdfs:label "Container shape" ;
+    sh:property [
+        sh:path jig:location ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "A container must say where it is fetched from."
+    ] ;
+    sh:property [
+        sh:path jig:integrity ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:pattern "^sha(256|384|512)-[A-Za-z0-9+/]+={0,2}$" ;
+        sh:message "A container must carry a Subresource Integrity digest. It is the only thing verified about a foreign plugin, so a missing one is not a degraded check but no check at all."
+    ] .
+
+## -- Collections ---------------------------------------------------------------
+##
+## docs/plugin-collections.md section 2. A collection is refused whole when it
+## fails these, before any of its members is fetched: a host that fetched
+## profiles for a document it could not read would be acting on a guess about
+## what the document meant.
+
+## -- Scripts -------------------------------------------------------------------
+##
+## The script document of a saved session (docs/project-format.md). A script is a fragment of the
+## session's IRI, states its language and its source, and nothing in it is a blank node.
+
+jig:ScriptShape a sh:NodeShape ;
+    sh:targetClass jig:Script ;
+    sh:nodeKind sh:IRI ;
+    sh:property [ sh:path rdfs:label ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [
+        sh:path jig:scriptLanguage ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:in ( jig:Reel ) ;
+        sh:message "A script states exactly one language, one this version of the format names (jig:Reel), so a host can tell whether it can run it. Every jig:ScriptLanguage in the ontology is in this list: tests/rdf/ScriptsRoundTrip.test.js binds the two."
+    ] ;
+    sh:property [
+        sh:path jig:scriptSource ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ;
+        sh:message "A script has exactly one source, a string that is not empty."
+    ] ;
+    sh:property [
+        sh:path dcterms:modified ;
+        sh:maxCount 1 ; sh:datatype xsd:dateTime ;
+        sh:message "When it was saved, as an xsd:dateTime."
+    ] .
+
+jig:PluginCollectionShape a sh:NodeShape ;
+    sh:targetClass jig:PluginCollection ;
+    rdfs:label "Plugin collection shape" ;
+
+    sh:nodeKind sh:IRI ;
+    sh:message "A collection must have an IRI: the document's own, or a fragment of it. A collection that cannot be named cannot be linked to." ;
+
+    sh:property [
+        sh:path rdfs:label ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:Literal ;
+        sh:message "A collection must have exactly one name, as rdfs:label. It is what a host shows in place of the URL."
+    ] ;
+    sh:property [
+        sh:path rdfs:comment ;
+        sh:maxCount 1 ; sh:nodeKind sh:Literal ;
+        sh:message "A collection has at most one description, as rdfs:comment."
+    ] ;
+    sh:property [
+        sh:path rdfs:comment ;
+        sh:minCount 1 ;
+        sh:severity sh:Warning ;
+        sh:message "A collection should say what it is for, as rdfs:comment. The name alone rarely tells a person whether to open it."
+    ] ;
+    sh:property [
+        sh:path dcterms:hasPart ;
+        sh:minCount 1 ;
+        sh:nodeKind sh:IRI ;
+        # Contract section 1.1: https, or http on loopback only.
+        sh:pattern "^(https://|http://(localhost|127\\.0\\.0\\.1|\\[::1\\])(:[0-9]+)?/)" ;
+        sh:message "A collection must include at least one plugin, each by an https IRI, or an http IRI on loopback. Contract section 1.1."
+    ] ;
+    sh:property [
+        sh:path dcterms:hasPart ;
+        sh:node jig:CollectionMemberShape ;
+        sh:message "Every plugin in a collection must be named in the collection document."
+    ] .
+
+jig:CollectionMemberShape a sh:NodeShape ;
+    rdfs:label "Collection member shape" ;
+    sh:property [
+        sh:path rdfs:label ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:Literal ;
+        sh:message "A plugin in a collection must have exactly one name there, as rdfs:label, so that a host can list the collection before any profile has arrived."
+    ] .
+
+## -- Nested plugins (docs/nested-plugins.md) -----------------------------------
+##
+## What SHACL Core can say. Four rules cannot be said without sh:sparql and are
+## checked by src/rdf/CompositeReader.js instead: the boundary connections agree
+## with jig:audioInputs and jig:audioOutputs, every endpoint names a member or
+## the composite itself, no member setting is on a symbol an exposed port drives,
+## and nothing is both a member and the composite.
+##
+## The shape targets jig:CompositePlugin and never jig:WebPlugin, which would ask
+## for a processor. A composite is also a trn:PluginProfile, so plugin-universe's
+## own shape reads it, and it carries the same catalogue statements a Jig does.
+
+jig:CompositePluginShape a sh:NodeShape ;
+    sh:targetClass jig:CompositePlugin ;
+    rdfs:label "Composite plugin shape" ;
+
+    sh:nodeKind sh:IRI ;
+    sh:message "A composite plugin must be identified by an IRI, as any plugin is." ;
+
+    sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:message "A plugin needs exactly one name." ] ;
+    sh:property [ sh:path rdfs:comment ; sh:minCount 1 ; sh:datatype xsd:string ; sh:severity sh:Warning ; sh:message "A plugin with no description is findable only by name." ] ;
+    sh:property [ sh:path foaf:homepage ; sh:minCount 1 ; sh:nodeKind sh:IRI ; sh:message "A plugin must link to a page a person can read." ] ;
+    sh:property [ sh:path trn:role ; sh:minCount 1 ; sh:nodeKind sh:IRI ; sh:message "A plugin must declare at least one role." ] ;
+    sh:property [ sh:path trn:produces ; sh:minCount 1 ; sh:nodeKind sh:IRI ; sh:message "A plugin must say what it produces." ] ;
+    sh:property [ sh:path doap:revision ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[0-9]+\\.[0-9]+\\.[0-9]+" ] ;
+    sh:property [ sh:path doap:developer ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] ;
+
+    sh:property [
+        sh:path jig:audioInputs ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ;
+        sh:message "A composite declares its audio input count, because an outer graph needs it before any member has been looked at."
+    ] ;
+    sh:property [
+        sh:path jig:audioOutputs ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ;
+        sh:message "A composite declares its audio output count, because an outer graph needs it before any member has been looked at."
+    ] ;
+    sh:property [ sh:path jig:inputChannels  ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 1 ] ;
+    sh:property [ sh:path jig:outputChannels ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 1 ] ;
+
+    sh:property [
+        sh:path jig:member ;
+        sh:minCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "A composite needs at least one member. One with none is a plugin that does nothing."
+    ] ;
+    sh:property [
+        sh:path jig:connection ;
+        sh:minCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "A composite needs at least one connection, or its members have no signal path between them and the boundary."
+    ] ;
+
+    # A composite has no code of its own. Latency and tail are derived from its
+    # members, and a declared figure could only be wrong when a member's moves.
+    sh:property [ sh:path jig:processor ; sh:maxCount 0 ; sh:message "A composite has no processor of its own. Its members carry the code." ] ;
+    sh:property [ sh:path jig:module ; sh:maxCount 0 ; sh:message "A composite has no module of its own. Its members carry the code." ] ;
+    sh:property [ sh:path jig:ui ; sh:maxCount 0 ; sh:message "A composite has the generated panel. It has no interface of its own in this version." ] ;
+    sh:property [ sh:path jig:skin ; sh:maxCount 0 ; sh:message "A composite has the generated panel. It has no skin of its own in this version." ] ;
+    sh:property [ sh:path jig:latencyFrames ; sh:maxCount 0 ; sh:message "A composite MUST NOT declare latency. It is derived from its members, which can change it." ] ;
+    sh:property [ sh:path jig:latencySeconds ; sh:maxCount 0 ; sh:message "A composite MUST NOT declare latency. It is derived from its members, which can change it." ] ;
+    sh:property [ sh:path jig:tailFrames ; sh:maxCount 0 ; sh:message "A composite MUST NOT declare a tail. It is derived from its members." ] ;
+    sh:property [
+        sh:path lv2:port ;
+        sh:node jig:ExposedPortShape ;
+        sh:message "Every control a composite offers must say which member parameter it drives."
+    ] .
+
+jig:ExposedPortShape a sh:NodeShape ;
+    rdfs:label "Exposed port shape" ;
+    sh:property [
+        sh:path jig:drives ;
+        sh:minCount 1 ; sh:nodeKind sh:IRI ;
+        sh:message "An exposed port must drive at least one member parameter with jig:drives."
+    ] ;
+    sh:property [
+        sh:path jig:drives ;
+        sh:node jig:DriveTargetShape ;
+        sh:message "A jig:drives target names a member and a parameter symbol."
+    ] .
+
+jig:DriveTargetShape a sh:NodeShape ;
+    rdfs:label "Drive target shape" ;
+    sh:property [
+        sh:path jig:portSymbol ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:message "A jig:drives target names a parameter by jig:portSymbol, never by an index."
+    ] ;
+    sh:property [
+        sh:path jig:portIndex ;
+        sh:maxCount 0 ;
+        sh:message "A jig:drives target names a parameter, not a numbered port."
+    ] .
+
+jig:MemberShape a sh:NodeShape ;
+    sh:targetClass jig:Member ;
+    rdfs:label "Member shape" ;
+
+    sh:nodeKind sh:IRI ;
+    sh:message "A member must have an IRI, a fragment of the composite's, so that its state and its diagnostics can name it." ;
+
+    sh:property [
+        sh:path jig:plugin ;
+        sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+        # Contract section 1.1: https, or http on loopback only, so a composite can be tried against members served locally.
+        sh:pattern "^(https://|http://(localhost|127\\.0\\.0\\.1|\\[::1\\])(:[0-9]+)?/)" ;
+        sh:message "A member names the plugin it instantiates by an https IRI, or an http IRI on loopback. Contract section 1.1."
+    ] ;
+    sh:property [
+        sh:path jig:pinnedDigest ;
+        sh:maxCount 1 ; sh:datatype xsd:string ;
+        sh:pattern "^sha384-[A-Za-z0-9+/]+={0,2}$" ;
+        sh:message "A pin is the canonical digest of the member's profile, as sha384- followed by base64."
+    ] ;
+    sh:property [
+        sh:path jig:onTrack ;
+        sh:maxCount 0 ;
+        sh:message "A member is on no track. The composite is the thing on a track."
+    ] .

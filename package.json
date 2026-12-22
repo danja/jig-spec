@@ -1,0 +1,23 @@
+{
+  "name": "jig-spec",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20.11.0"
+  },
+  "scripts": {
+    "validate": "node bin/validate.js",
+    "build:docs": "node bin/build-docs-site.js"
+  },
+  "dependencies": {
+    "@zazuko/env": "^3.0.1",
+    "rdf-validate-shacl": "^0.6.5",
+    "n3": "^2.7.12"
+  },
+  "devDependencies": {
+    "highlight.js": "^11.12.0",
+    "marked": "^18.0.13"
+  }
+}
