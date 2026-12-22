@@ -6,5 +6,5 @@ and host requirements.
 - [Host and plugin contract](host-plugin-contract.md)
 - [Guide for plugin authors](for-plugin-authors.md)
 - [Guide for host developers](for-hosts.md)
-- [Open Jiggy](https://strandz.it/jigdaw/)
+- [Open Jiggy](https://strandz.it/jiggy/)
 - [Browse Jig Essentials](https://strandz.it/jig-essentials/)
