@@ -1,5 +1,11 @@
 # Building and publishing a plugin
 
+**Status:** informative. A guide to building and publishing a Jig. Where it and [host-plugin-contract.md](host-plugin-contract.md) disagree, the contract governs.
+
+> **Tools.** Commands such as `node bin/...` and `npm run check-plugin` below come from a
+> [Jiggy](https://github.com/danja/jiggy) checkout. This repository provides `npm run validate` and
+> `npm run check-wasm-abi`.
+
 Files at a URL. A profile saying what it is, a processor that runs on the audio thread, and
 usually the WebAssembly that does the work: `jig:module` is optional, and section 3 covers
 the plugin simple enough to do without one.
@@ -8,7 +14,7 @@ Publishing is putting them somewhere a browser can fetch them. There is no store
 and nobody to ask.
 
 **Using an AI coding assistant to build this?** Point it at
-[README.agents.md](https://github.com/danja/jigdaw/blob/main/README.agents.md) first. It is
+[README.agents.md](https://github.com/danja/jiggy/blob/main/README.agents.md) first. It is
 the dense entry point: the vocabularies, a minimal profile, and `npm run validate --` against
 the real SHACL shapes. Hand it `examples/reference-profile.ttl`, which validates, and
 `examples/counterexample-profile.ttl`, which violates every constraint once and must not: a
@@ -113,7 +119,8 @@ cleanly rather than loaded and found wanting.
 
 If you accept or produce MIDI you **must** declare `trn:requires jig:MidiEvents`. The Web
 Audio graph carries no MIDI, so it is a host service; without the declaration your MIDI
-silently goes nowhere. The shapes enforce this.
+silently goes nowhere. If you produce MIDI, declare `trn:requires jig:MidiOut` as well:
+collecting what a plugin emits is a separate host service. The shapes enforce both.
 
 ## 2. The processor
 
@@ -208,8 +215,11 @@ sysroot, because a module declaring an ABI must instantiate with no imports
 it. `plugins/8b8/shim/` is what to copy from instead if your own DSP needs a libc function
 this minimal a module does not: `memcpy`, `memset`, the odd floating point intrinsic.
 
-That ABI is a convention between your module and your processor, not part of the host
-contract. The host only knows your processor module. Use whatever shape suits you.
+Without `jig:abi`, those exports are a convention between your module and your processor,
+not part of the host contract: a browser host only knows your processor, and you may use
+whatever shape suits you. Declare `jig:abi jig:Abi1` or `jig:Abi2` on the module and follow
+[module-abi.md](module-abi.md) exactly, and a native host with no JavaScript engine can load
+the module directly. It costs a browser host nothing, so do it where you can.
 
 **You do not have to build a module of your own.** `plugins/_jsfx-runtime/` is a WebAssembly
 interpreter for a restricted subset of the EEL2 language REAPER JSFX effects are written in.
@@ -238,7 +248,7 @@ printf 'sha384-%s\n' "$(openssl dgst -sha384 -binary cascade.wasm | openssl base
 
 Better, generate the whole profile from a template as part of your build, so it always
 describes the artefacts that exist. That is what
-[bin/write-profile.js](https://github.com/danja/jigdaw/blob/main/bin/write-profile.js) does
+[bin/write-profile.js](https://github.com/danja/jiggy/blob/main/bin/write-profile.js) does
 here, and a test fails if a profile drifts from its files.
 
 ### An editor of your own, if you want one
@@ -385,12 +395,12 @@ members from disk, `--root IRI=dir` its own profile) and refuses one with a bran
 JavaScript, most of the latter identical to Cascade's own processor: it exists to be copied,
 not to be interesting. [Cascade](https://github.com/danja/jiggy/tree/main/plugins/cascade/) and [Pulse](https://github.com/danja/jiggy/tree/main/plugins/pulse/) are
 complete and small too, and show the same ABI doing something:
-[the reverb](https://github.com/danja/jigdaw/tree/main/plugins/cascade) is about 250 lines
+[the reverb](https://github.com/danja/jiggy/tree/main/plugins/cascade) is about 250 lines
 of Rust and 150 of JavaScript, and
-[the synth](https://github.com/danja/jigdaw/tree/main/plugins/pulse) is a little less.
-[Dynamix](https://github.com/danja/jigdaw/tree/main/plugins/dynamix) is a longer worked
+[the synth](https://github.com/danja/jiggy/tree/main/plugins/pulse) is a little less.
+[Dynamix](https://github.com/danja/jiggy/tree/main/plugins/dynamix) is a longer worked
 example, a three-stage dynamics processor with a side chain input. The three plugins under
-[plugins/jsfx-\*](https://github.com/danja/jigdaw/tree/main/plugins) show the conversion
+[plugins/jsfx-\*](https://github.com/danja/jiggy/tree/main/plugins) show the conversion
 path instead of a hand-written module.
 
 ---

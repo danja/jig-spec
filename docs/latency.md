@@ -73,49 +73,50 @@ Compensation is delay added to the fast paths. It cannot remove delay from the s
 A graph containing a plugin with 4096 frames of latency has at least 4096 frames of latency,
 and a host that claims otherwise is wrong.
 
-## Between tracks
-
-Compensation in section 3 aligns the paths inside one graph, joined by connections. Tracks are
-not joined by connections: each track's output goes to its own fader and then to the master. So
-a track holding a plugin that declares 2047 frames of latency arrives at the master 2047 frames
-later than a track with none, unless the host does something about it.
-
-A host SHOULD delay each track that has less latency than the slowest arriving at the same place by
-the difference, at the track's output, so parallel tracks arrive together, and SHOULD let the person turn this off. A
-track's latency is the longest latency along its chain, counting what section 3 found ahead of
-each plugin. A place is the master or a bus, a track made the target of other tracks' outputs. The tracks feeding a bus are
-lined up with one another at it, and what comes out of the bus is as late as its own chain plus the slowest of
-them, which is what the tracks going straight to the master are lined up with: a bus adds its latency to the
-tracks through it and the others wait for it. A send is a parallel copy of a track and is not aligned. The delay is applied at the end of the track, after its fader, so what a take
-recorder hears from a track is the track as it was made. The host MUST say how much each track
-was delayed, and what the setting is.
-
-Jiggy does this by default. `alignTracks` in `web/host.json` is the starting value, the
-checkbox on the Mixer tab changes it and is remembered in the person's browser, and each
-track's header says its own latency and how much it was delayed to line up. The largest
-delay it can give is `maxTrackDelayMs` in the same file; a difference beyond that is reported
-in the console, on the page's log, and that track is left as it was. `OpDispatcher.trackLatencies()` reports both
-figures.
-
-The setting belongs to the session as well as the person: a session saved with `jig:alignTracks`
-([project-format.md](project-format.md)) is played the way it was saved, so two people hear it alike, and a session
-that says nothing is played by the person's own preference.
-
-### MIDI loops
-
-The delay rule above is about audio. A MIDI connection carries no delay and no frame count, so
-there is nothing to declare that would make a loop of them safe: events would pass round it for
-ever, and a plugin that answers each note with another would make a storm. A host MUST refuse
-a set of MIDI connections that forms a loop, including a plugin connected to itself, and
-SHOULD say which plugins are in it. Jiggy refuses it with the error kind `midi-cycle`.
-
-### Through a composite plugin
+### 3.1 Through a composite plugin
 
 A composite plugin ([nested-plugins.md](nested-plugins.md)) declares no latency of its own, and a host MUST NOT take one from its profile.
 It is derived. The compiler is given the graph with each composite replaced by its members, so the rule in section 3 acts on every member:
 a dry path outside a composite and a wet path through it are aligned by what is actually on each, exactly as if the members had been wired
 by hand. The composite's own figure, for track alignment and for a recording, is the greatest accumulated latency from any boundary input to
 any boundary output, and a feedback loop through its boundary is found after expansion and refused by the same rule as any other.
+
+## 4. Feedback
+
+A path that returns to its own source has no accumulated latency, because the computation
+does not terminate. So section 3 cannot be applied to a cycle, and the question is what
+happens instead.
+
+**A cycle MUST contain at least one explicit delay of at least one render quantum.** A host
+MUST refuse a graph with a cycle that does not, and MUST report which connections form the
+cycle.
+
+This is not a JigDAW invention and cannot be worked around. The Web Audio API permits a
+cycle only if a `DelayNode` lies within it; a cycle without one outputs silence. So a graph
+that violates this rule does not fail loudly, it simply stops making sound, which is the
+worst available outcome. Refusing it and naming the cycle is strictly better.
+
+**Latency inside a cycle is not compensated.** The host MUST NOT attempt to compensate any
+connection that lies on a cycle, and MUST exclude cycles when computing accumulated latency
+for section 3.
+
+The delay in a feedback loop is the thing the user is asking for. It is the delay time, the
+comb filter, the resonator. Compensating it away would remove the effect, and there is no
+coherent alternative: to align a cycle with itself is to ask for the signal before it
+exists.
+
+The consequence, which MUST be documented to the user rather than hidden: a plugin with
+declared latency placed inside a feedback loop adds that latency to the loop time. A 1024
+frame lookahead limiter in a delay loop makes the delay 1024 frames longer. That is correct
+behaviour and it will be reported as a bug.
+
+### 4.1 MIDI loops
+
+The delay rule above is about audio. A MIDI connection carries no delay and no frame count, so
+there is nothing to declare that would make a loop of them safe: events would pass round it for
+ever, and a plugin that answers each note with another would make a storm. A host MUST refuse
+a set of MIDI connections that forms a loop, including a plugin connected to itself, and
+SHOULD say which plugins are in it.
 
 ## 5. Tails
 
@@ -137,3 +138,24 @@ render at the point the user asked for, rather than at a number the plugin inven
 - Compensate a connection on a cycle. Section 4.
 - Treat a `latency` message as applying from the moment it arrived rather than from its
   `fromFrame`.
+
+## 7. Between independent chains (informative)
+
+Section 3 aligns the paths inside one graph, joined by connections. A host that also mixes
+chains that are not joined by connections, such as the tracks of a digital audio workstation,
+each going to its own fader and then to a master, faces the same problem one level up: a track
+holding a plugin with 2047 frames of latency arrives at the master 2047 frames after a track
+with none.
+
+A host can solve it the same way. It takes each chain's latency as the greatest accumulated
+latency along it (section 3), and delays every chain arriving at the same mix point by the
+difference between its latency and the slowest one's, at the chain's output. Where one chain
+feeds another, as a bus does, the bus is as late as its own chain plus the slowest chain feeding
+it, and the chains going straight to the master are lined up with that. A send is a parallel
+copy and is usually not aligned. Applying the delay after the fader means a recorder listening
+to a chain hears it as it was made.
+
+Because this changes what a person hears, a host doing it lets the person turn it off and shows
+how much each chain was delayed. [project-format.md](project-format.md) has `jig:alignTracks` for
+a session that records the choice.
+

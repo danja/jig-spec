@@ -1,12 +1,15 @@
 # HTML skins
 
-**Status:** implemented in Jiggy and seen working in Chrome for range, checkbox and select controls, with
-Canticle, Drumkit and Quartet, with 16, 75 and 59 controls, as the first plugins to ship one. It extends [svg-skins.md](svg-skins.md), which should be read first, and the
-requirement it adds is [host-plugin-contract.md](host-plugin-contract.md) section 9.4. The text below was a proposal first
-and is kept in that shape; "What was built" says where the build differs from it.
+**Version:** 0.1.0-draft
+**Status:** normative for a host that draws HTML skins and for a plugin that ships one. Skins are
+optional (contract section 9.4). This document extends [svg-skins.md](svg-skins.md), which should be
+read first.
+
+Requirement keywords (MUST, MUST NOT, SHOULD, SHOULD NOT, MAY) are used in the
+[RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) sense.
 
 An HTML skin is a plugin interface made of data, like an SVG skin, but laid out by the browser instead of drawn at
-fixed coordinates: a fragment of HTML and a stylesheet, with no script. It would let a plugin author write a
+fixed coordinates: a fragment of HTML and a stylesheet, with no script. It lets a plugin author write a
 responsive panel (a row of sliders that wraps on a phone, a section that collapses to one column) and have the host
 draw it in its own document, with the host's accessibility and none of the code an editor needs.
 
@@ -21,15 +24,14 @@ them.
 | no skin, or a skin that fails | The generated panel |
 | `jig:ui`, as well as any of these | An editor beside the panel, in a sandboxed frame |
 
-## Why consider it
+## Why HTML skins
 
 SVG skins fit a phone badly. Their layout is one `viewBox`, so a dense drawing is put away below a width and replaced
-by generated controls, and Parameq's six bands fall back below about 520 pixels ([svg-skins.md](svg-skins.md),
-"A phone"). A designer cannot say "two columns above 600 pixels, one below". HTML and CSS say exactly that, and a native
+by generated controls ([svg-skins.md](svg-skins.md), "A phone"). A designer cannot say "two columns above 600 pixels, one below". HTML and CSS say exactly that, and a native
 `input` under every control means the platform already provides the role, the value, the keys and the focus order.
 
 The cost is a larger attack surface. An SVG skin can draw only inside its own box. CSS can position things anywhere,
-fetch resources through `url()` and `@import`, and probe the page with selectors. So the proposal is only as good as
+fetch resources through `url()` and `@import`, and probe the page with selectors. So the format is only as good as
 its list of what is refused, and that list is the main part of this document.
 
 ## The artwork
@@ -119,7 +121,7 @@ The host supplies everything a person or a tool relies on, and the artwork suppl
 | `label`, `output` | `for` must name an `id` in the same file |
 | `input` of type `range` or `checkbox`, and `select` | Only with `data-param`. No `option` is accepted: the host makes them |
 | `button` | Only with `data-param`, and only for a trigger port (`pprops:trigger`, contract section 5.6): a click presses it. The host makes it `type="button"`, and fills in the port's name where the button has no text. Where the host has no way to press, the button is taken out and the port is left to the generated controls |
-| `svg` and its allowlist from svg-skins.md | Not in the first build: an `svg` is refused for now, see "What was built" |
+| `svg` | Refused in this version (see "Open questions") |
 | `style` | At most one, parsed as described under "Style" |
 | `class`, `id`, `lang`, `title`, `aria-hidden`, `data-param`, `data-param-name`, `data-param-text`, `data-param-help` | Everything else is dropped |
 
@@ -139,7 +141,7 @@ working as written.
 ## Style
 
 The stylesheet is the new surface. The host does not hand the author's text to the browser. It parses the `style` element
-with its own parser (`src/ui/HtmlSkinCss.js`), checks every rule and declaration, and writes a new sheet from what it
+with its own parser, checks every rule and declaration, and writes a new sheet from what it
 recognised. A rule it does not recognise refuses the skin. The characters a value or a selector may hold are limited too:
 no quote, no backslash and no `!`, so there is no string to hide `url(` in, no escape to spell it with, and no
 `!important` to put an author declaration above the host's own, which in a lower cascade layer it otherwise would.
@@ -164,6 +166,7 @@ refused: `:has` and `:visited` are the two that let a stylesheet learn things ab
 needed.
 
 **Properties allowed.** Layout (`display` limited to `block`, `inline`, `inline-block`, `flex`, `grid` and `contents`;
+`position` limited to `static`, `relative` and `absolute`, `z-index` a whole number from 0 to 10,
 `flex-*`, `grid-*`, `gap`, `row-gap`, `column-gap`, `align-*`, `justify-*`, `order`, `width`, `height`, `min-*`, `max-*`, `margin`, `padding`,
 `box-sizing`, `overflow`), paint (`color`, `background-color`, `accent-color`, `color-scheme`, `border*` except `border-image`,
 `border-radius`, `box-shadow` with a blur of at most 16 pixels, `outline` with `outline-style`), and text (`font-family` from the generic families only, `font-size`,
@@ -207,113 +210,46 @@ reported.
 type. There is no cross-file check, since there is one file. The host checks, at load, that every `data-param` names a
 port the profile declares and that the control's kind fits the port's shape.
 
-`npm run check:skins` runs the builder in a real Chrome over every HTML skin in `plugins/`, and over a corpus of hostile
-skins, one per refusal above, expecting each to be refused for its stated reason. It has to run in Chrome because a DOM
-without a renderer accepts markup and CSS a browser refuses: the real parser moves a `div` out of a `table`, ends a stylesheet
-at a stray `</style>` and puts an `svg`'s script in the SVG namespace, and what the checker sees is what it made. It also
-mounts a built panel in a real shadow root and holds the cascade to what this document says: an author who shrinks a slider
-to 1 pixel, sets a select's text to 3 pixels, removes the focus ring or throws an element 4000 pixels away is not obeyed.
+> **Informative.** A builder is best tested in a real browser, over a corpus of hostile skins with one per
+> refusal above, each expected to be refused for its stated reason. A DOM without a renderer accepts markup and
+> CSS a browser treats differently: the real parser moves a `div` out of a `table`, ends a stylesheet at a stray
+> `</style>` and puts an `svg`'s script in the SVG namespace. The same test can mount a built panel in a real
+> shadow root and check that an author who shrinks a slider to 1 pixel, sets a select's text to 3 pixels, removes
+> the focus ring or throws an element 4000 pixels away is not obeyed.
 
-## First step: Canticle
+## Implementation experience (informative)
 
-The proposal asked whether an interface of only controls and labels needs code. Canticle, a Rust instrument with sixteen
-ports, was given an editor to find out. It was written with no script of its own, in the rules above, and then held to them by
-the host's own checker. It needed none, and it became the first HTML skin (`plugins/canticle/skin/skin.html`).
+The first HTML skins were written for instruments of 16, 59 and 75 controls, in Jiggy. What they showed:
 
-| Editor | Own script | What would not fit a skin |
-|---|---|---|
-| Canticle | 0 lines | Nothing |
-| Dynamix | 80 lines | The transfer curve and the gain reduction meter. Its fourteen controls would fit |
-| Tremolo | 122 lines | Almost all of the script is the message handshake the bridge now supplies |
-
-What came out of it:
-
-- **A controls-only plugin needs no code.** Four sections, sixteen bound controls and a layout that goes from one column
-  to four, in about 30 lines of markup and under 20 of CSS. Beside it the generated panel shows three controls and folds the
-  rest under "More controls", which is the case for the proposal.
-- **Dynamix splits cleanly.** A plugin is one or the other, not half of each, because an editor is a frame and a skin is not.
-- **The writing found gaps in this document's lists**, now corrected above: `accent-color` and `color-scheme` (without them a
-  dark skin on native sliders looks wrong), `row-gap` and `column-gap`, and `min()`, which stops a card minimum from
-  overflowing a narrow panel.
-- **Measuring in a browser found one bug the checker could not.** At 240 pixels the first version overflowed sideways, since
-  its card minimum was wider than the space. After the fix there is no horizontal overflow from 200 to 1200 pixels, with one,
-  two, three and four columns at the widths in between and every row at least 44 pixels tall.
-- **`@media` is the wrong query.** The first version used it and reflowed at the window's width. Hence `@container`.
-- **Help text was a gap, and is closed.** The frame's `init` profile did not carry a port's comment. It does now, and the
-  host makes the comment each control's description and shows it on a help line (see "What the host does"). Six of
-  Canticle's sixteen ports have one.
-
-## What was built
-
-| What | Where |
-|---|---|
-| The CSS parser and checker | `src/ui/HtmlSkinCss.js` |
-| The markup checker and builder, and `HtmlSkinError` | `src/ui/HtmlSkin.js` |
-| The panel, with the same interface as an SVG skin's | `src/ui/HtmlSkinPanel.js`, drawn by `Panel.js` |
-| A drag that survives a redraw, and the keyboard put back inside a shadow root | `src/ui/SliderDrag.js`, `src/ui/Focus.js` |
-| Loading: one file, chosen by the profile's `jig:mediaType` | `src/host/SkinLoader.js` |
-| The profile: `"skin": { "html": "skin/skin.html" }` in `profile.json` | `bin/write-profile.js` |
-| The Chrome check and its hostile corpus | `bin/check-skins.js` |
-| A first draft from `profile.json` | `bin/skin-from-profile.js` |
-| The skins | `plugins/canticle/skin/skin.html`, `plugins/drumkit/skin/skin.html`, `plugins/quartet/skin/skin.html` |
-| The procedure, for an agent | `.claude/skills/html-skin/SKILL.md` |
-
-Where the build differs from the proposal above:
-
-- **No inline `svg` yet.** It is refused. An SVG inside a skin would need the SVG skin's builder run on a subtree the HTML
-  parser put in the SVG namespace, and nothing needed it. The proposal's table still lists it, with this note.
-- **Position and `z-index` are allowed in a narrow form.** `position` may be `static`, `relative` or `absolute`, and
-  `z-index` a whole number from 0 to 10. The proposal's lists did not include them, and an author needs `absolute` for a badge
-  on a control. `fixed` and `sticky` stay refused, and the box clips what it holds.
-- **The host's rules are unlayered and the author's sit in `@layer skin`.** As proposed, and it is what makes the host's
-  44 pixel targets, 16 pixel select text and focus ring beat any author declaration. The Chrome check holds it.
-- **Wrong kind of control: left out, not refused.** A range bound to a switch, or a binding to a port the plugin does not
-  declare, is dropped and reported, and the skin still draws. The label stays, since it is text.
-- **A visible label that is not part of the port's name is reported** (WCAG 2.5.3) and not changed.
-- **A skin too wide for its room is put away, judged on the result.** The panel measures after layout, shows itself for the
-  measurement and hides again in the same task, so nothing is painted between.
-
-Drumkit, the second skin, is eleven voice cards each with a mute in its header, and a master card, all 75 ports. It was
-generated once from `profile.json` to avoid mistyping 75 rows, and is committed as ordinary markup to edit by hand. Its row
-labels are short ("Pitch") because the accessible name is the port's ("Kick Pitch"), which contains them. Writing it found two
-more things:
-
-- **A skin can overflow at some widths and not at others.** A grid track's minimum is not its card's content minimum: a range
-  input is about 129 pixels wide whatever its column, so a row inside a 260 pixel card spilled 59 pixels out of it, and the
-  skin overflowed by 38 pixels at 1100 and 12 at 1500, and at nine other widths, while fitting at the few sizes first tried.
-  The cure is to let the slider shrink (`min-width: 0` and `width: 100%`) and give the grid a track minimum the rows can
-  live in. `npm run check:skins` now sweeps every width from 200 to 1600 pixels in steps of 50, for every HTML skin, and
-  measures where every drawn element sits against the box the host gave. The first version of that sweep measured the
-  skin's `scrollWidth` and then only the controls, and passed the broken skin both times: reverting the fix is what showed it.
-- **A dark skin must ask for dark controls.** The host's 44 pixel checkbox was a large white square on a dark card until the
-  skin set `color-scheme: dark`, which the allowlist already permits.
-
-Quartet, the third skin, was the first made with the script, which drafted all 59 ports into nine cards without a hand edit
-and passed every check as written. The look is what needed tuning: a switch row (`Fixed Frequency`) wrapped in the same narrow
-label column as a slider and wanted its label to take the room and its checkbox the end; a value readout such as "2400 Hz"
-wrapped in a 3.5rem column, and needs about 4.5rem and `white-space: nowrap`; and the card minimum grew to 18rem so the
-sliders stay usable. Those went back into the script's stylesheet. Four operators with ten identical controls each sit side by
-side at the top, as an FM synth's panel does, and the algorithm select works through the host with the focus kept.
-
-Two bugs that no unit test could have found, both found by a real drag and counted arrow keys in Chrome, and both a result of
-the rack being redrawn on every edit (`web/app/Runtime.js`):
-
-- **A native slider stopped following the pointer after one step.** The redraw detaches the slider, which ends the browser's
-  drag. The generated dial is immune because it listens on the document. `SliderDrag.js` does the same for a slider, taking
-  the value from where the pointer is, and keeps the thumb under the pointer when it is grabbed.
-- **The keyboard could nudge a slider once.** `preserveFocus` reads `document.activeElement`, which for a control in a
-  shadow root is the host, which has no id. It now sees through the shadow root, and the skin's host has a stable id.
+- **A controls-only interface needs no code.** A 16-control instrument needed four sections, about 30 lines of
+  markup and under 20 of CSS, going from one column to four. A plugin whose interface needs drawing, such as a
+  compressor's transfer curve, stays an editor: a plugin is one or the other, because an editor is a frame and a
+  skin is not.
+- **The allowlists needed `accent-color` and `color-scheme`** (without them a dark skin on native controls looks
+  wrong, and a 44 pixel checkbox is a white square on a dark card), **`row-gap`, `column-gap` and `min()`**, which
+  stops a card minimum overflowing a narrow panel. They are in the lists above.
+- **`@media` is the wrong query.** A panel is narrower than the window, hence `@container`.
+- **A skin can overflow at some widths and not at others.** A range input keeps an intrinsic width of about 129
+  pixels whatever its column, so a grid that fits at the widths first tried can spill at others. Letting the
+  slider shrink (`min-width: 0` and `width: 100%`) cures it. A check that sweeps every width from 200 to 1600
+  pixels and measures every drawn element against the box finds it; a check of `scrollWidth` alone did not.
+- **A host that redraws its panel on every edit breaks native controls.** Detaching a slider ends the browser's
+  drag, so the host has to track the drag on the document itself. And `document.activeElement` names a shadow
+  root's host rather than the control inside it, so restoring focus after a redraw has to look through the
+  shadow root.
+- **Drafting a skin from the profile works.** A 59-control skin drafted mechanically from the port list passed
+  every check as written; only the look needed tuning.
 
 ## Open questions
 
 - **Inline `svg`.** Worth adding when a plugin wants a drawn meter beside its controls, and not before.
-- **Native hosts.** The native adapter has no web engine and ignores `jig:skin`, as the contract permits, so an HTML
-  skin changes nothing there. If it ever embeds a web view, this is a smaller thing to host than a `jig:ui`, since it
+- **Native hosts.** A native host with no web engine ignores `jig:skin`, as the contract permits, so an HTML
+  skin changes nothing there. If one embeds a web view, this is a smaller thing to host than a `jig:ui`, since it
   has no script and no messages.
 - **Theming.** svg-skins.md draws a skin as authored. `prefers-color-scheme` would be a one-line addition here, and it
   leaks a preference to a stylesheet that cannot send it anywhere, so it is probably safe, but it is not in this version.
-- **Whether it earns its cost.** The case is strong for plugins like Canticle and weak for Tremolo-sized ones, which a
-  generated panel already serves. It is built, so the question is now which further plugins should have one.
+- **Whether it earns its cost.** The case is strong for a plugin with many controls in sections and weak for one with
+  three, which a generated panel already serves.
 
 Settled by building it: one file and no `skin.ttl`, since the structure and the binding are the same fact in HTML; container
 queries, not media queries, since a panel is narrower than the window; and help, which the host supplies.

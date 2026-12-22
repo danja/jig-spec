@@ -3,13 +3,15 @@
 **Versions:** 1 (`jig:Abi1`) and 2 (`jig:Abi2`)
 **Status:** normative for a module that declares one. Declaring one is optional.
 
+Requirement keywords (MUST, MUST NOT, SHOULD, SHOULD NOT, MAY) are used in the
+[RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) sense.
+
 A Jig's processor is JavaScript. A browser can therefore always run one, and
 nothing else can: a native host has no `AudioWorklet` and no JavaScript engine, and
 [host-plugin-contract.md](host-plugin-contract.md) deliberately leaves what the processor and
 the module say to each other as the plugin author's business.
 
-That made a Jig browser-only, which was never the intention. It was found by
-writing a VST3 host and discovering there was no way in.
+That would make a Jig browser-only, which was never the intention.
 
 A module MAY therefore declare that it implements a published ABI:
 
@@ -73,11 +75,9 @@ Indices SHOULD be contiguous from zero. A host MUST NOT assume they are.
 ## The calling sequence
 
 1. Instantiate the module with no imports. A module declaring this ABI MUST NOT require any.
-   `npm run check-wasm-abi -- your.wasm` checks this statically, against the module's own
-   compiled bytes, before any host tries to instantiate it
-   ([src/validate/WasmAbi.js](https://github.com/danja/jig-spec/blob/main/src/validate/WasmAbi.js)). It also
-   checks the rule below, that nothing grows memory after `jig_init`, by decoding every instruction
-   ([src/validate/WasmCode.js](https://github.com/danja/jig-spec/blob/main/src/validate/WasmCode.js)).
+   `npm run check-wasm-abi -- your.wasm`, in this repository, checks this statically against
+   the module's own compiled bytes, before any host tries to instantiate it. It also checks the
+   rule below, that nothing grows memory after `jig_init`, by decoding every instruction.
 2. Call `jig_init(sampleRate)`.
 3. Read `jig_max_frames()` and never pass more than that to `jig_process`.
 4. Take the input and output pointers **once** and keep them.
@@ -95,10 +95,10 @@ lines on a parameter write, and doing that every block is wasteful at best.
 ### A host splits a block that is too large
 
 Step 3 says a host never passes more than `jig_max_frames()`. That leaves what to do with a
-larger block implied, and implied was not enough: `Chain::process` in this repository rendered
-`min(frames, jig_max_frames())` and left the rest of the host's buffer as it found it. Every
-worked plugin reports 128 and a DAW runs at 256 or more, so three quarters of every block at
-512 was stale. So it is stated.
+larger block implied, and implied was not enough: a host that renders
+`min(frames, jig_max_frames())` and leaves the rest of its buffer as it found it is easy to
+write. Most modules report 128 and a native host often runs at 256 or more, so at 512 three
+quarters of every block would be stale. So it is stated.
 
 **A host given a block larger than `jig_max_frames()` MUST process it in sub-blocks of at most
 that many frames, and MUST NOT render only part of it.** For each sub-block, in this order:
@@ -151,8 +151,8 @@ it generates its MIDI, and MUST leave the audio passing through it untouched.
 **In a browser this takes work rather than nothing.** Web Audio pulls from the destination, so
 an `AudioWorkletNode` with no outputs and no inputs is attached to nothing and its `process`
 is never called: the plugin would load, report ready, and silently never run. A host MUST keep
-such a node rendered. JigDAW gives it one input and feeds it silence, which the module neither
-sees nor needs to know about. A native host has no such problem, which is exactly why this is
+such a node rendered, for example by giving it one input and feeding it silence, which the
+module neither sees nor needs to know about. A native host has no such problem, which is exactly why this is
 worth writing down: it works on the first host it is tried on.
 
 ## Events
@@ -288,11 +288,9 @@ without it is taken at none, falling back to its profile's `jig:latencyFrames` w
 declared. A module whose latency moves with its settings cannot track it here, because this
 is a load-time figure, so it should declare the worst case in the profile.
 
-## An implementation
+## Implementations (informative)
 
-`native/jigdaw-adapter` is a VST3 that loads Jigs by IRI using this ABI, and it is
-the reason the ABI exists. Eighteen of the worked plugins declare it, eight at
-version 1 and ten at version 2. The version 2 declarations are the plugins that
-need what version 2 adds: BassGen and the 8-Bit 8asterd need the transport and
-MIDI, and Quefrency, an audio effect steered by control changes, needs MIDI in
-alone. [for-plugin-authors.md](for-plugin-authors.md) recommends that yours does too.
+The ABI exists because a native host needed a way in. Jiggy's `native/jigdaw-adapter` is a VST3
+that loads Jigs by IRI through it, and several published plugins declare `jig:Abi1` or
+`jig:Abi2`; a MIDI generator needs version 2 for the transport and outgoing MIDI.
+[for-plugin-authors.md](for-plugin-authors.md) recommends declaring an ABI wherever a plugin can.

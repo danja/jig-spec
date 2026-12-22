@@ -1,7 +1,8 @@
 # Web Audio Modules
 
-**Status:** describes `bin/wam.js` and `src/wam/WamModule.js`. Not normative: the normative
-document for a Jig is [host-plugin-contract.md](host-plugin-contract.md), and
+**Status:** informative. It describes Jiggy's bridge between Jigs and Web Audio Modules
+(`bin/wam.js` and `src/wam/` in Jiggy), as background for anyone building one. What a host must do
+to load a foreign plugin is [host-plugin-contract.md](host-plugin-contract.md) section 12, and
 nothing here changes it.
 
 [Web Audio Modules](https://www.webaudiomodules.com/) is the existing standard for web-native

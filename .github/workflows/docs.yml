@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: 20
       - run: npm ci
-      - run: npm run validate -- examples/reference-profile.ttl
+      - run: npm run check
       - run: npm run build:docs
       - uses: actions/upload-pages-artifact@v3
         with:

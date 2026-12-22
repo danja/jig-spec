@@ -1,8 +1,9 @@
 # SVG skins
 
-**Status:** draft. Implemented in Jiggy for rotary, linear and readout controls and seen working
-in Chrome; toggle and selector controls are tested only without a browser. The requirement it
-adds to the contract is [host-plugin-contract.md](host-plugin-contract.md) section 9.4.
+**Version:** 0.1.0-draft
+**Status:** normative for a host that draws SVG skins and for a plugin that ships one. Skins are
+optional (contract section 9.4). Implementation experience so far covers rotary, linear and
+readout controls in a browser; toggle and selector controls are less tested.
 
 A skin is a plugin interface made of data: a picture in SVG and a Turtle file saying which
 part of the picture sets which port. (A skin may also be laid out by the browser instead of drawn at fixed
@@ -132,7 +133,7 @@ The artwork supplies pixels. The host supplies everything a person or a tool rel
   the skin document lists the controls in, since a set of triples has no order (WCAG 2.4.3).
 - **Keyboard before pointer.** Arrow keys, Home, End and Page keys on a slider, Space on a
   switch, all of them the platform's own, because the host lays a native `input` over each hit
-  area, invisible but focusable, as `src/ui/Dial.js` does. All with a visible focus indicator drawn around the
+  area, invisible but focusable. All with a visible focus indicator drawn around the
   hit area, which the artwork cannot remove.
 - **Pointer.** A drag that continues outside the element and ends on release wherever it
   occurs, as the generated dial does.
@@ -149,8 +150,8 @@ The artwork supplies pixels. The host supplies everything a person or a tool rel
   puts the drawing away and draws every port as a generated control instead, and draws the
   skin again when the width allows. It works this out from the sizes in the drawing's own units
   and the width it is given, so it holds while the drawing is put away. A skin is not invalid
-  for being dense: Parameq's six bands are comfortable from about 520 pixels up and fall back
-  below that, where Tremolo, Cascade and Boost keep their skins down to 240.
+  for being dense: a six-band equaliser might be comfortable only from about 520 pixels up and
+  fall back below that, where a skin with three controls keeps working down to 240.
 
 ## Ports the skin does not bind
 
@@ -195,10 +196,14 @@ and the properties each class needs. Two checks cross files and so cannot be sha
 2. Every `jig:boundSymbol` is a port the plugin declares, no port has two controls that set it, and a
    `jig:SelectorControl` or `jig:ToggleControl` has as many child groups as its port has steps.
 
-The first is a host check at load, which reports each missing id by name. Both are also run
-over every skin in `plugins/` by `npm run check:skins`, in a real Chrome, because the artwork and
-the bindings are two files that must agree and nothing else connects them. The same command
-feeds the builder hostile artwork through the browser's own XML parser.
+A host MUST make the first check at load and report each missing id by name. A host that
+implements skins SHOULD make the second too, and a plugin author SHOULD run both before
+publishing, because the artwork and the bindings are two files that must agree and nothing else
+connects them.
+
+> **Informative.** A builder is best tested in a real browser, feeding it hostile artwork through
+> the browser's own XML parser: a DOM without a renderer accepts input a browser treats
+> differently. Jiggy's `npm run check:skins` does this over every skin it ships.
 
 ## Not in this version
 

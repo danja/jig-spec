@@ -9,6 +9,8 @@
   },
   "scripts": {
     "validate": "node bin/validate.js",
+    "check-wasm-abi": "node bin/check-wasm-abi.js",
+    "check": "node bin/check.js",
     "build:docs": "node bin/build-docs-site.js"
   },
   "dependencies": {

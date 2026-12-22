@@ -1,5 +1,11 @@
 # Jig profiles
 
+**Version:** 0.1.0-draft
+**Status:** normative for the profile format, with `vocabs/jigdaw.ttl` and `vocabs/shapes.ttl` as its machine-readable form.
+
+Requirement keywords (MUST, MUST NOT, SHOULD, SHOULD NOT, MAY) are used in the
+[RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) sense.
+
 A Jig is a plugin conforming to the JigDAW specification.
 
 A plugin profile is a machine-readable description of a plugin: what it is, what it does
@@ -33,14 +39,14 @@ A profile is written in three vocabularies, and it matters which statement belon
 `trn:PluginProfile`, the role taxonomy, the signal types, and the routing properties
 `trn:accepts`, `trn:produces`, `trn:requires`, `trn:recommendedBefore`,
 `trn:recommendedAfter`, `trn:companion`. Defined in
-`~/github/transmission/vocabs/profile.ttl` and published at
+`vocabs/profile.ttl` in the [transmission](https://github.com/danja/transmission) repository and published at
 [plugin-universe.com/ns](https://plugin-universe.com/ns).
 
 **What it takes to run it in a browser.** The JigDAW vocabulary, `jig:`: the WebAssembly
 module, the AudioWorklet processor, the user interface, integrity digests, host
 capabilities, and the audio and parameter port shape.
 
-**Its parameters.** LV2, `lv2:` and `units:`, exactly as valis declares them. No bespoke
+**Its parameters.** LV2, `lv2:` and `units:`, exactly as LV2 defines them. No bespoke
 terms, which is why an LV2 plugin's existing port descriptions map in without translation.
 
 A term general enough to belong to `trn:` is proposed upstream to the transmission
@@ -91,7 +97,7 @@ statement is where that answer belongs instead.
 
 `doap:revision`, `major.minor.patch`, is also undeclared here for the same reason: optional
 on a plugin served from one IRI, which can be versionless, and required by anything that
-packages the plugin for a format that demands one, such as `bin/wam.js`.
+packages the plugin for a format that demands one, such as a Web Audio Module ([wam.md](wam.md)).
 
 ## `jig:WebPlugin` is a subclass, not a replacement
 
@@ -141,11 +147,13 @@ Each fetchable file gets its own IRI, skolemised as a fragment of the profile's:
     jig:integrity "sha384-ggOyR3iMd5o6dRsuOBsWl2VgVBq1TVwNNNXlKOJ6rPGxwsMiBfPGZBpQXKDzHGfz" .
 ```
 
-Blank nodes are not used for anything addressable. The rationale is taken from downspout's
-sample descriptor specification, and is worth repeating because the shortcut is tempting:
+A profile MUST NOT contain a blank node. Everything in it is named by an IRI, normally a
+fragment of the profile's own. The rule is worth its rationale because the shortcut is tempting:
 blank nodes are not diffable in version control, they duplicate rather than replace
 themselves when a document is re-ingested into a triplestore, and they make queries over a
-corpus needlessly awkward. Skolemising costs nothing and removes all three problems.
+corpus needlessly awkward. A graph with one also has no simple canonical form, so it cannot be
+given the canonical digest that pins and signatures rely on ([plugin-bundles.md](plugin-bundles.md)
+section 5). Skolemising costs nothing and removes all of these problems.
 
 `jig:integrity` is required on every resource. A profile without it is invalid and is
 refused. The profile and the code it names need not come from the same origin, and an
@@ -153,13 +161,17 @@ unverified profile is an instruction to execute whatever currently sits at a URL
 
 ## Set an explicit `@base`
 
-Write `@base` at the top of the file rather than relying on the document's own URL. A
-profile then means the same thing wherever it is read from, including from a file on disk
+A profile SHOULD state an explicit `@base` naming its canonical IRI, rather than relying on the
+document's own URL. A profile then means the same thing wherever it is read from, including from a file on disk
 during development, and `jig:location` stays readable as a relative path.
 
 Without it, a profile whose subject is `.../cascade/` but which is served at
 `.../cascade/profile.ttl` resolves `<#processor>` against the wrong base, and every
 resource IRI is quietly one directory off.
+
+An explicit `@base` is also what lets a plugin be mirrored. The profile's subject stays the
+canonical IRI wherever the file is served, and a host rebases resource locations onto the URL it
+actually read the profile from ([host-plugin-contract.md](host-plugin-contract.md) section 1.5).
 
 ## Capabilities, not assumptions
 
@@ -191,8 +203,7 @@ The widget follows the shape of the declaration and is never named by the author
 | an enumeration with more scale points | selector, every option named |
 | anything else | dial |
 
-An author who wants a switch declares a switch's shape. This rule comes from valis, where
-no view is permitted to test `toggled` itself. A widget name in a profile would be a second
+An author who wants a switch declares a switch's shape. A widget name in a profile would be a second
 source of truth about a port that the port already describes, and the two drift.
 
 A plugin with no `jig:ui` gets a generated panel from these declarations. That is the
@@ -230,8 +241,8 @@ A pad is a resource of type `jig:ControlPad` with a name and two ports of the sa
 - A pad may name a selector with `jig:padChoice`: a style or a genre to choose before playing across it. The panel draws that port's own
   control beside the pad and not in the grid, so it is one control with one name and not a copy. It must be a selector (an enumeration), and not
   one of the pad's axes. Under a plugin skin, which draws its own controls, the choice stays where the skin puts it.
-- A plugin may have several pads. DrumGen, BassGen and MelGen each offer one called Feel: density across, and variation, hold or leap up, with
-  the genre (or, for MelGen, the scale) beside it.
+- A plugin may have several pads. A pattern generator might offer one called Feel: density across and variation up, with the genre
+  beside it as its `jig:padChoice`.
 
 Nine terms are ours, in the vocabulary first: `jig:ControlPad`, `jig:pad`, `jig:padX`, `jig:padY`, the four end labels and `jig:padChoice`. Nothing in LV2 describes a pad
 (its port groups combine ports that carry one stream, and say nothing about layout).
@@ -257,7 +268,6 @@ panel has one line for it.
 - A port with no comment gets nothing, and a plugin with no comments gets no help line at all. Say what the control does to the
   sound, in words a player uses, and leave out what its name already says ("Gain: how loud the synth is" is worth writing;
   "Gain: the gain" is not).
-- Pulse and DrumKit were the first worked examples. BassGen, DrumGen, MelGen, Moka, Monochord, Canticle and Mop now rank and explain their main controls too, each sentence taken from what the plugin's own source does, and a test over every profile in the repository checks that a ranked control has a sentence, that a ranking puts something away and keeps to a few, and that each sentence is finished.
 
 ## Which controls come first
 
@@ -275,21 +285,21 @@ where a higher number means the control matters more for playing the plugin. No 
     pprops:displayPriority 100 .
 ```
 
-What the host does with it, in Jiggy:
+A priority below zero, or one that is not a whole number, makes the profile invalid. A priority is
+compared only with the priorities in the same plugin.
 
-- The ports that have a priority are drawn first, highest first. Ports of equal priority keep the order the profile gives them.
-- The other ports are drawn under a disclosure called "More controls", with a count. They are all there, every one still has a
-  label, and a person, a keyboard or an agent can reach any of them. A priority hides nothing from anything but the first look.
-- A profile that gives no port a priority is drawn whole, as it always was. So is one that gives every port a priority, since
-  there is nothing to put away.
-- Groups (`jig:controlGroup`) apply inside the disclosure. The first view is one flat grid in priority order with no group headings,
-  since a heading over a single knob is no help; name the voice in the control's own name, as DrumKit does ("Kick Level").
-- A priority is only compared with the priorities in the same plugin. A priority below zero, or one that is not a whole number,
-  makes the profile invalid.
+> **Informative.** One way a generated panel can use it:
+>
 
-It is a hint. A host with room for every control, or one that draws the plugin's own interface, is free to ignore it. DrumKit is the
-worked example: of its 75 ports it ranks the three master controls and each voice's level (14 in all), and the other 61 are under
-"More controls". Choose the few a person reaches for when they first play the plugin, not the ones you built it around.
+> - The ports that have a priority are drawn first, highest first, and ports of equal priority keep the order the profile gives them.
+> - The other ports are drawn under a disclosure such as "More controls", with a count. Every one is still reachable by a person, a
+>   keyboard or an agent: a priority hides nothing but from the first look.
+> - A profile that gives no port a priority, or gives every port one, is drawn whole, since there is nothing to put away.
+> - Groups (`jig:controlGroup`) apply inside the disclosure, so the first view is one flat grid. A plugin with many voices therefore
+>   names the voice in the control's own name ("Kick Level").
+
+It is a hint. A host with room for every control, or one that draws the plugin's own interface, MAY ignore it. An author chooses the
+few controls a person reaches for when they first play the plugin, not the ones the plugin was built around.
 
 ## A frequency or a time is drawn on a log scale
 
@@ -313,12 +323,11 @@ No term of ours is involved.
 - The minimum must be above zero, since a logarithmic scale has no zero. A profile that marks a port logarithmic with a minimum of zero
   or below is invalid, and the shape and the reader both refuse it.
 - It is a hint for the generated panel's knob. An HTML skin, an SVG skin or a plugin's own editor draws its own control and is free to
-  ignore it. Octet and Quartet mark their frequency ports.
+  ignore it.
 
 ## Discovered and curated
 
-JigDAW keeps two kinds of knowledge about a plugin, and inherits the distinction from
-transmission:
+JigDAW distinguishes two kinds of knowledge about a plugin:
 
 - **Curated**, the profile: what the plugin is for, what its signals mean, what it pairs
   with, what to watch out for.
@@ -326,8 +335,7 @@ transmission:
   module, including failures.
 
 Discovery is authoritative for technical facts. The profile is authoritative for
-behavioural meaning. The distinction earns its keep, and transmission's example is the one
-to remember: DrumGen's two audio output channels are intentionally silent compatibility
+behavioural meaning. The distinction earns its keep. A MIDI generator's two audio output channels may be are intentionally silent compatibility
 outputs, while its meaningful output is MIDI. No amount of inspecting the binary tells you
 that, and no amount of curation tells you the real port count of a module that has been
 rebuilt.
@@ -360,8 +368,8 @@ rapper -i turtle -c yourplugin/profile.ttl        # syntax
 npm run validate -- yourplugin/profile.ttl        # shapes
 ```
 
-Validation is a gate, not a diagnostic. A profile that does not validate is not written to
-the store, because JigDAW ingests profiles from origins it does not control.
+Validation is a gate, not a diagnostic. A host MUST refuse a profile that does not validate
+(contract section 3.1), because profiles come from origins it does not control.
 
 ## Sending one to somebody
 
@@ -372,5 +380,5 @@ sending it to a person: a flattened profile, which inlines every resource and wh
 already reads, and a `.jig` archive, which unpacks into a working plugin origin.
 
 Both depend on the profile naming every file the plugin uses. **A plugin that fetches a
-resource its profile does not declare cannot be bundled**, and `bin/bundle.js` refuses rather
+resource its profile does not declare cannot be bundled**, and a bundling tool refuses it rather
 than making one that will fail on the machine it is sent to.

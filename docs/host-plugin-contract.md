@@ -7,6 +7,11 @@
 Requirement keywords (MUST, MUST NOT, SHOULD, SHOULD NOT, MAY) are used in the
 [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) sense.
 
+The same conventions hold in every document of this specification. A requirement is stated with
+one of those keywords. Rationale, examples, and any section whose heading ends "(informative)" or
+block quote that opens **Informative**, add no requirement. Such passages may describe what a
+particular implementation does; no implementation is part of the specification.
+
 This document specifies what a JigDAW host guarantees and what a Jig must do
 in return. A Jig is a plugin conforming to this specification. JigDAW is the specification. It is the web-native equivalent of a plugin API such as
 [VST3](https://steinbergmedia.github.io/vst3_dev_portal/) or
@@ -87,6 +92,37 @@ response says so. A plugin author changing a plugin's behaviour without changing
 MUST change its resources' integrity digests, which invalidates the host's cached copy by
 construction.
 
+### 1.5 Identity and retrieval are separate
+
+A plugin's **canonical IRI** is the subject of its profile, which an explicit `@base` fixes
+([plugin-profiles.md](plugin-profiles.md)). The **retrieval URL** is the URL a host actually read
+the profile from. They are the same when a plugin is fetched from the origin that minted it, and
+differ when it is read from a mirror, a local checkout, a cache or a bundle
+([plugin-bundles.md](plugin-bundles.md)).
+
+A host MUST be able to load a plugin from a retrieval URL other than its canonical IRI, so that
+anyone can mirror a plugin without the author's involvement. To do so:
+
+1. The plugin is identified by its canonical IRI wherever it is named: in a project, a
+   collection, a composite's members, a consent record, saved state and a cache key. The
+   retrieval URL is never used as its identity.
+2. Each `jig:location` is first resolved against the profile's base IRI, as section 3.1 step 3
+   says. Call the canonical IRI up to and including its last `/` the canonical base, and the
+   retrieval URL up to and including its last `/` the retrieval base. A resolved location that
+   begins with the canonical base MUST be rebased: the canonical base is replaced by the
+   retrieval base and the rest is kept. A location that does not begin with it, such as one on
+   another origin or a `data:` URI, MUST be left exactly as written, because its author meant
+   that place.
+3. Every resource is verified against its `jig:integrity` digest as section 3.2 requires,
+   wherever it was read from. This is what makes a mirror safe: it can serve the published
+   bytes or fail to load, and nothing else.
+
+A host SHOULD report when a plugin's retrieval URL differs from its canonical IRI. It MUST NOT
+refuse a plugin for that reason alone.
+
+Without rebasing, a profile with an explicit `@base` makes every relative location absolute
+against the canonical origin, and only that origin could ever serve the plugin.
+
 ---
 
 ## 2. Capability negotiation
@@ -115,10 +151,15 @@ error from inside the worklet that names an opcode rather than a cause.
 |---|---|
 | `trn:HostTransport` | The host provides tempo and beat position |
 | `jig:MidiEvents` | The host delivers and accepts MIDI |
+| `jig:MidiOut` | The host collects the MIDI a plugin emits and delivers it onward |
 | `jig:SharedMemory` | `SharedArrayBuffer` is available |
 | `jig:CrossOriginIsolation` | The page is cross-origin isolated |
 | `jig:OfflineRender` | The plugin may run faster than real time |
 | `jig:Persistence` | The host saves and restores plugin state |
+
+`jig:MidiOut` is separate from `jig:MidiEvents` because they are separate services: a host may
+route MIDI to a plugin and have nowhere to send what comes back. Section 6.1 says which a plugin
+declares.
 
 A host MUST pass the resolved set of available capabilities to the processor in its
 `processorOptions` at construction, so a plugin that declared `jig:prefers` can choose its
@@ -151,7 +192,8 @@ A host MUST perform the following in order, and MUST abort at the first failure:
 
 1. Fetch the profile. Parse it. Validate it against `vocabs/shapes.ttl`.
 2. Evaluate `trn:requires` (section 2.1).
-3. Resolve `jig:location` on each resource against the profile's base IRI.
+3. Resolve `jig:location` on each resource against the profile's base IRI, then rebase it
+   onto the retrieval URL where section 1.5 says to.
 4. Fetch the module and the processor, verifying each against its `jig:integrity`.
 5. `await audioContext.audioWorklet.addModule(processorUrl)`.
 6. Construct an `AudioWorkletNode` using the processor's `jig:registeredName`, with
@@ -313,7 +355,6 @@ plugin naming a widget:
 
 An author wanting a switch declares a switch's shape. Rationale: a widget name in a profile
 is a second source of truth about a port that the port already describes, and the two drift.
-This rule is inherited from valis, where no view is permitted to test `toggled` itself.
 
 ### 5.4 Every position must mean something
 
@@ -383,7 +424,8 @@ specified in [messaging.md](messaging.md).
 A plugin that accepts or produces any MIDI signal type MUST declare
 `trn:requires jig:MidiEvents`. `vocabs/shapes.ttl` enforces this, because a plugin that
 declares `trn:produces trn:Midi` and does not require the service is a plugin whose output
-silently goes nowhere.
+silently goes nowhere. A plugin that produces any MIDI signal type MUST also declare
+`trn:requires jig:MidiOut` (section 2.2), which the shapes enforce in the same way.
 
 ### 6.2 Events are located by stream position
 
@@ -399,8 +441,7 @@ if (event.frame >= blockStart && event.frame < blockStart + quantum)
 A plugin MUST NOT locate an event by its index within the current block, and MUST NOT test
 a stream position for equality against a block boundary.
 
-Rationale, stated at length because this bug is written twice in valis's `MISTAKES.md` from
-opposite directions: an event's offset within a block is meaningless once the block has
+Rationale, stated at length because this bug is easy to write from either direction: an event's offset within a block is meaningless once the block has
 passed, and an event whose position is not exactly a multiple of the quantum is never equal
 to a boundary and so never fires at all. Both failures are silent, intermittent, and
 present as "the timing is slightly off" rather than as an error.
@@ -503,8 +544,17 @@ same operations the generated panel issues.
 
 ### 9.3 One operation layer
 
-The host's UI, its WebMCP surface and any other control surface MUST all be thin adapters
-over a single operation dispatcher. An operation MUST NOT be implemented twice.
+The host's own interface, any surface it offers to agents or scripts (such as the WebMCP surface
+in [webmcp.md](webmcp.md)) and any other control surface MUST all be thin adapters over a single
+operation dispatcher. An operation MUST NOT be implemented twice.
+
+A surface for agents or scripts acts on profiles fetched from arbitrary origins, so it MUST NOT let
+its caller:
+
+- reach a plugin's interface frame, or any origin, directly;
+- bypass profile validation or integrity verification when loading a plugin;
+- read or write the host's storage or credentials;
+- construct an audio node other than by loading a plugin as section 3 describes.
 
 ### 9.4 Skins (optional)
 
@@ -512,7 +562,7 @@ A plugin MAY declare `jig:skin`: a Turtle document of control bindings that poin
 artwork, specified in [svg-skins.md](svg-skins.md). The panel a host draws for a plugin is its
 skin where it has one and the skin loads, and a generated panel otherwise. A `jig:ui`, where
 present, is an editor the host MAY offer beside the panel; it MUST NOT be the only way to reach
-a port. A host MAY show the editor in place of the panel when a person asks it to, and MAY open the editor by default and keep the generated panel one control away, as Jiggy does. A host that
+a port. A host MAY show the editor in place of the panel when a person asks it to, and MAY open the editor by default and keep the generated panel one control away. A host that
 does not implement skins ignores `jig:skin` and generates the panel.
 
 A skin is data. The sandbox in section 9.1 exists because UI code could read the host's
@@ -716,12 +766,33 @@ is the expected case rather than a degraded one.
 A host conforms if it implements sections 1 through 11 as written. Sections 12 and 14 are optional and
 a host that implements none of them conforms.
 
+A host that implements skins (section 9.4) MUST also meet [svg-skins.md](svg-skins.md), and
+[html-skins.md](html-skins.md) for HTML skins. A host that implements composites (section 14) MUST also
+meet [nested-plugins.md](nested-plugins.md).
+
 A plugin conforms if its profile validates against `vocabs/shapes.ttl` and its processor
 obeys sections 3.3, 3.4, 4, 5.2, 6.2 and 8.
 
 A plugin profile that validates but whose processor violates section 4.1 is not conformant
 and will not be reported as such by any automated check. That is a known gap, and it is why
 section 10.2 exists.
+
+### 13.1 Optional modules
+
+These documents define further conformance, each for the implementations it names. Implementing
+none of them does not affect conformance to this document.
+
+| Document | Applies to |
+|---|---|
+| [module-abi.md](module-abi.md) | A module that declares `jig:abi`, and a host that runs such modules without a JavaScript engine |
+| [plugin-bundles.md](plugin-bundles.md) | A tool that makes, signs or verifies a bundle, and a host that opens one |
+| [plugin-collections.md](plugin-collections.md) | A collection document, and a host that opens one |
+| [nested-plugins.md](nested-plugins.md) | A composite plugin, a tool that makes one, and a host that runs one |
+| [svg-skins.md](svg-skins.md), [html-skins.md](html-skins.md) | A skin, and a host that draws one |
+| [project-format.md](project-format.md) | A host that reads or writes sessions in that format |
+
+[messaging.md](messaging.md), [latency.md](latency.md), [plugin-profiles.md](plugin-profiles.md) and
+[namespace.md](namespace.md) are part of the core, and this document's conformance includes them.
 
 ---
 

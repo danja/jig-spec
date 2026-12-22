@@ -76,9 +76,8 @@ probing for features.
 verified bytes. Present and empty when the profile declares none. Delivered the same way as
 `module` and for the same reason: `AudioWorkletGlobalScope` has no `fetch`, so a resource the
 host has already fetched and integrity-checked has no other path to the processor that needs
-it. The worked case is `plugins/_jsfx-runtime/`, whose processor writes a converted JSFX
-effect's compiled script into the module's memory from `assets.script` before running it; a
-future plugin wanting a wavetable or an impulse response uses the same field.
+it. A wavetable, an impulse response, or the compiled script an interpreter in the module runs
+all arrive this way.
 
 `state`, when present, is whatever a `state` reply (section 1.3) most recently returned for
 this node, restored from a saved project's `jig:nodeState`. Absent on a plugin's first ever
@@ -154,7 +153,7 @@ A host MUST treat the rows as untrusted. It reads at most `count` rows and no mo
 `rows` holds, and discards a row whose frame is negative or not finite, whose size is not 1
 to 3, whose first byte is not a status byte, whose data bytes have the top bit set, or whose
 bytes past `size` are not zero. It counts what it discards with the processor's own
-overflow. `src/engine/OutgoingEvents.js` is the reference decoder. A host MUST NOT accept the
+overflow. A host MUST NOT accept the
 earlier `{ events: [{ frame, bytes }] }` form from a processor: it can be built only by
 allocating in `process()`.
 
@@ -209,9 +208,8 @@ That origin may be the host's own: a host that serves a plugin may offer its edi
 contract section 9.1 permits the frame. `event.source` comparison is then the check that
 still separates the frame from any other window, and the host MUST use it, since every other
 document on the origin now shares the expected `event.origin`. The frame is a document
-boundary, not a security boundary, and a host MUST NOT call it isolated. Jiggy allows both
-cases in `src/ui/PluginFrame.js`, which reports `sameOrigin` so the caller can say which it
-has.
+boundary, not a security boundary, and a host MUST NOT call it isolated. A host that allows
+both cases has to know which one a given frame is, so that it can say so.
 
 The UI does not know the host's origin until `init` arrives, so it MAY address `ready` to
 `"*"`. `ready` carries nothing, and every later message from the UI goes to the origin the

@@ -1,5 +1,11 @@
 # Loading plugins in your own host
 
+**Status:** informative. A working summary for host developers. Where it and [host-plugin-contract.md](host-plugin-contract.md) disagree, the contract governs.
+
+> **Tools.** Commands such as `node bin/...` and `npm run check-plugin` below come from a
+> [Jiggy](https://github.com/danja/jiggy) checkout. This repository provides `npm run validate` and
+> `npm run check-wasm-abi`.
+
 You have a web DAW and want to load plugins you did not write. This is what that takes, in
 what order, and which parts the browser will refuse outright.
 
@@ -7,7 +13,7 @@ The normative version is [host-plugin-contract.md](host-plugin-contract.md). Thi
 the working summary, with the parts that cost real time called out.
 
 **Using an AI coding assistant to build this?** Point it at
-[README.agents.md](https://github.com/danja/jigdaw/blob/main/README.agents.md) first. It is
+[README.agents.md](https://github.com/danja/jiggy/blob/main/README.agents.md) first. It is
 the dense entry point: the vocabularies, the normative contract, a minimal profile, and where
 the SHACL shapes and the counterexample files live, so a generated host can be checked against
 something other than prose. `host-plugin-contract.md` is what actually governs; this page and
@@ -61,7 +67,9 @@ fallback rather than probing.
 |---|---|
 | `trn:HostTransport` | You supply tempo and beat position |
 | `jig:MidiEvents` | You deliver and accept MIDI |
+| `jig:MidiOut` | You collect the MIDI a plugin emits and deliver it onward |
 | `jig:SharedMemory` | `SharedArrayBuffer` is available |
+| `jig:CrossOriginIsolation` | The page is cross-origin isolated |
 | `jig:OfflineRender` | The plugin may run faster than real time |
 | `jig:Persistence` | You save and restore plugin state |
 
@@ -80,7 +88,8 @@ fetch the module from where it got the profile.
 So: keep the canonical IRI as the identity, and rebase any resource location that sits under
 it onto the URL you actually fetched from. Leave a location pointing at another origin
 exactly as written, because that is not a relative reference and its author meant that host.
-Without this, only the origin named in a profile can ever serve that plugin.
+Without this, only the origin named in a profile can ever serve that plugin. Contract section
+1.5 states the rule exactly.
 
 ## Parameters come from the profile
 
@@ -102,9 +111,10 @@ generates the panel.
 ```
 
 Choose the widget from the *shape* of the declaration, never from the plugin naming one:
-`lv2:portProperty lv2:toggled` or a two-point enumeration is a switch, a larger enumeration
-is a selector, anything else is a dial. A widget name in a profile would be a second source
-of truth about a port the port already describes, and the two drift.
+`lv2:portProperty pprops:trigger` is a button, `lv2:portProperty lv2:toggled` or a two-point
+enumeration is a switch, a larger enumeration is a selector, anything else is a dial (contract
+section 5.3). A widget name in a profile would be a second source of truth about a port the port
+already describes, and the two drift.
 
 ## MIDI is a service you provide
 
@@ -177,7 +187,7 @@ composite can gain a member without breaking a session saved before it.
 - A failed plugin is muted and disconnected. The rest of the graph keeps running.
 - Every string arriving from a profile or a catalogue (a name, a description, a caution) is
   treated as data. None of it is evaluated or inserted as markup.
-- You have run [`bin/host.js`](https://github.com/danja/jigdaw/blob/main/bin/host.js) or your
+- You have run [`bin/host.js`](https://github.com/danja/jiggy/blob/main/bin/host.js) or your
   own implementation against a real worked plugin and heard real audio, not only passed a
   test suite against a fake `AudioWorklet`.
 
@@ -194,15 +204,15 @@ load an unfamiliar plugin into.
 ## A reference implementation
 
 This host is one, and it is small enough to read.
-[PluginLoader.js](https://github.com/danja/jigdaw/blob/main/src/host/PluginLoader.js)
+[PluginLoader.js](https://github.com/danja/jiggy/blob/main/src/host/PluginLoader.js)
 performs the sequence above with every dependency injected, so the same code runs against a
 real `AudioContext` and against an offline stand-in in the tests.
 
 **A minimal one you can run.**
-[`bin/host.js`](https://github.com/danja/jigdaw/blob/main/bin/host.js) is a standalone host in
+[`bin/host.js`](https://github.com/danja/jiggy/blob/main/bin/host.js) is a standalone host in
 under a hundred lines: load a chain of plugins by IRI, in Node, no browser, and render real
 audio to a WAV file. It talks to `PluginLoader` and a plugin's own `port` directly, posting
-MIDI as `{ type: 'events', events }` per [messaging.md](messaging.md) section 6, the same way
+MIDI as `{ type: 'events', events }` per [messaging.md](messaging.md) section 1.2, the same way
 a host written from scratch would, rather than through Jiggy's own convenience layer.
 
 ```sh
@@ -211,12 +221,12 @@ node bin/host.js https://strandz.it/jigdaw/plugins/pulse/ --note 69@0:0.3 --out 
 ```
 
 A chain, not a graph: each plugin's output feeds the next, with no branching and no mixing.
-[`src/host/ReferenceHost.js`](https://github.com/danja/jigdaw/blob/main/src/host/ReferenceHost.js)
+[`src/host/ReferenceHost.js`](https://github.com/danja/jiggy/blob/main/src/host/ReferenceHost.js)
 has the reasoning for why. Its `--root PREFIX=DIR` lets you point at a local plugin directory,
 so one you have not published yet renders the same way one already live does.
 
 **A jalv equivalent.**
-[`bin/jig.js`](https://github.com/danja/jigdaw/blob/main/bin/jig.js) lists the local plugins,
+[`bin/jig.js`](https://github.com/danja/jiggy/blob/main/bin/jig.js) lists the local plugins,
 shows one plugin's ports, draws its generated panel, renders audio, and screenshots the
 panel, the way `jalv -l` lists LV2 plugins and `jalv <URI>` runs one. Rendering delegates
 to the same `renderChain` `bin/host.js` uses, so the two cannot disagree about what a

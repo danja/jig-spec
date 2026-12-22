@@ -26,7 +26,7 @@ place of reporting a missing file.
 
 ## 2. Declaring one
 
-This is a complete composite. It is checked against the shapes by `tests/docs/nested-plugins.test.js`, so it cannot drift from them.
+This is a complete composite, and it validates against `vocabs/shapes.ttl`. `examples/reference-composite.ttl` is another.
 Its pins are placeholders (section 9 says how to get real ones).
 
 ```turtle
@@ -111,7 +111,7 @@ A composite SHOULD declare `trn:format trn:Jig` and not `trn:WebAudio`, which pl
 rejects the raw term. The reference composite was checked against plugin-universe's shapes on 2026-10-02 and conforms, which is what
 makes a composite a valid catalogue entry there.
 
-A composite MUST NOT contain a blank node, for the reason the rest of the format gives (CLAUDE.md, RDF conventions): a graph with one
+A composite MUST NOT contain a blank node, for the reason the rest of the format gives ([plugin-profiles.md](plugin-profiles.md), "Resources are named, never blank"): a graph with one
 has no canonical form and cannot be signed.
 
 ## 3. Members
@@ -144,8 +144,9 @@ to output is one connection from the composite to the composite.
 - A connection to the composite with a `jig:portSymbol` is a modulation source for one of its exposed ports, and the symbol MUST be one it
   exposes.
 
-The shapes cannot say these rules, because they need `sh:sparql`, which the validator throws on. `src/rdf/CompositeReader.js` checks them,
-and a host MUST refuse a composite that breaks one.
+The shapes cannot say these rules, because they compare two parts of one document and need SHACL-SPARQL, which
+the shapes here do not use. A host MUST check them itself and refuse a composite that breaks one.
+`examples/counterexample-composite-wiring.ttl` passes the shapes and breaks each of them.
 
 A composite whose members speak MIDI declares `trn:requires jig:MidiEvents`, as any plugin does. MIDI crosses the boundary the same way
 audio does.
@@ -204,10 +205,10 @@ A host MUST fetch a profile once for however many members use it.
 
 ### 7.1 The model keeps one node and the compiler is given the flat graph
 
-A composite is one node in the project. Its connections, bypass, track membership, undo and the Op that adds it are those of any node.
-The compiler and the engine are given the graph with each composite replaced by its members. This is the architecture rule that the
-interface never mutates the running graph, and `src/ops/Bypass.js` already works the same way: the model holds every connection as
-written, and a pure function hands the engine a rewritten list, so that nothing is lost and undo costs nothing.
+A composite is one node in the host's model of the graph, with the connections, bypass and editing of any node. The part of the
+host that builds the audio graph is given the graph with each composite replaced by its members. The model keeps what the person
+made, and a pure function hands the engine a rewritten list, so nothing is lost and editing the model costs nothing extra. Bypass
+can be handled the same way.
 
 Expansion runs after bypass, on the message thread with the rest of graph compilation, never in `process()`, and is defined by:
 
@@ -292,28 +293,19 @@ without the composite's author re-pinning. Without pins a composite can change u
 
 ### 9.2 Getting the pins
 
-```sh
-node bin/pin.js racks/stomp-rack --members plugins
-node bin/pin.js racks/stomp-rack --members plugins --check
-```
+A tool that writes a pin MUST compute it as section 9.1 says, from the member's profile as published. A tool MUST NOT rewrite a
+composite's profile on the way to a bundle, because the pin has to be in the profile as published and a tool that edited it would be
+making a different plugin. An author SHOULD re-check every pin before publishing and whenever a member is rebuilt.
 
-`--members` names a directory holding one plugin directory per member, named as the end of its IRI, as `plugins/` is. The tool prints, for
-each member, whether the pin in the profile is `current`, `stale` or `missing`, and the line to write when it is not. It does not
-rewrite the profile, because the pin has to be in the profile as published and a tool editing it on the way to a bundle would be making a
-different plugin. With `--check` it exits 1 if any member is not current, which is the check to run before publishing and again whenever a
-member is rebuilt.
+### 9.3 A host that renders only chains
 
-### 9.3 Trying one before publishing
+A host that renders a chain of plugins and not a general graph MAY support a composite that is a **straight chain**, by flattening it
+into its chain, applying the author's voicing and checking pins as any host does. It MUST refuse a composite with a branch, a join, a
+loop, a modulation connection or MIDI between members, naming which.
 
-```sh
-node bin/check-plugin.js --members plugins --root https://example.org/racks/stomp/=racks/stomp-rack https://example.org/racks/stomp/
-```
-
-`--members` maps every plugin directory under it to the IRI its own profile states, so the members are read from disk and not from the
-network, and `--root` maps the composite's own IRI to its directory. The reference host renders a composite that is a **straight chain**
-by flattening it into its chain, applying the author's voicing, and checking pins as any host does. It refuses one with a branch, a join,
-a loop, a modulation connection or MIDI between members, by name, because it renders chains and not graphs (`src/host/ReferenceHost.js`
-says why). Jiggy runs those.
+> **Informative.** Jiggy has tools for both. `node bin/pin.js DIR --members plugins` reports each member's pin as `current`, `stale` or
+> `missing` and prints the line to write, and `--check` exits non-zero unless all are current. `node bin/check-plugin.js` renders a
+> straight-chain composite from local directories before it is published.
 
 ### 9.4 Making one from what you have, and taking one apart
 
@@ -341,22 +333,18 @@ thing; each is an operation over what is specified above.
 - MUST refuse a selection on more than one track, one containing a bypassed node, or one that is not loaded, and MUST say, and not hide, what a
   composite cannot carry: saved state, automation, and a connection into a member's own parameter.
 
-`src/ops/CompositeUnpack.js` and `src/ops/CompositePack.js` are the plans, `src/rdf/CompositeWriter.js` writes the profile, and `unpackComposite`
-and `packSelection` on the dispatcher carry them out. Jiggy offers unpacking as a button on a composite's card, and both as the agent tools
-`node_unpack` and `composite_pack`. Replacing a selection in place with the composite it describes needs that composite to be somewhere a host
-can fetch it from, and is not offered.
+Replacing a selection in place with the composite it describes needs that composite to be somewhere a host can fetch it from, so
+neither operation does it (section 12).
 
 ### 9.5 Exchanging one
 
 - **By IRI.** A composite is served as a profile at its IRI with the requirements of contract section 1, and its members are fetched from
   theirs. A collection lists it as any plugin: `dcterms:hasPart` takes a plugin IRI.
 - **As a file.** A bundle of a composite holds the composite and, recursively, every member, in both forms. The rules are
-  [plugin-bundles.md](plugin-bundles.md) section 9. A composite with an unpinned member cannot be bundled, and `bin/bundle.js` refuses it
-  naming the member.
-- **Being found.** A catalogue lists a composite as any plugin: `src/rdf/PluginReader.js` reads either kind into the same shape, so the
-  local index, the gallery, the shipped collection and the `jig` tool treat a composite as they treat a Jig, and it is offered as one the
-  host can run. A collection checks it as its own profile and does not fetch its members (plugin-collections.md section 3.2), and a script's
-  `load` verifies every member's files before it runs. The worked example is `plugins/stomp-rack/`.
+  [plugin-bundles.md](plugin-bundles.md) section 9. A composite with an unpinned member cannot be bundled, and a bundling tool
+  refuses it naming the member.
+- **Being found.** A catalogue lists a composite as any plugin, and a host that supports composites offers it as one it can run. A
+  collection checks it as its own profile and does not fetch its members (plugin-collections.md section 3.2).
 - **Opening a flattened file.** A host looks for a member's profile in the document it is reading before it goes to the network, so a
   flattened composite opens with no network at all.
 
@@ -372,64 +360,60 @@ several origins to run, and the host MUST NOT hide that.
 
 ## 11. Conformance
 
-A host supports composites if it does everything in sections 4 to 8 and section 6's loading order. It MAY do so without any of section 9's
-tools, and a host that supports none of this conforms (contract section 13).
+A host supports composites if it does everything in sections 4 to 8 and section 6's loading order. It MAY do so without offering the operations of
+section 9.4, and a host that supports none of this conforms (contract section 13).
 
 A tool that makes a composite conforms if its output validates against `jig:CompositePluginShape` and passes the checks in sections 4 and 5.
 A tool that bundles one MUST refuse an unpinned or mismatched member. A host that renders only chains MAY support a composite that is a straight chain and MUST refuse any other by name.
 
-Each rule above has a test. This table names the test, so that a rule changed in this document and not in the code, or the reverse, is a
-failure rather than a surprise.
+The rules a host that supports composites is held to, by section, as a checklist for implementers and test suites:
 
-| Rule | Section | Tested by |
-|---|---|---|
-| The shapes accept a valid composite and refuse each broken one | 2 | `tests/validate/ShapeValidator.test.js`, "counterexample-composite.ttl" |
-| The reader refuses what the shapes cannot say | 4, 5 | `tests/rdf/CompositeReader.test.js`, "finds every rule the shapes cannot say" |
-| No code is fetched before the whole tree is checked | 6 | `tests/host/CompositeResolver.test.js`, "fetches profiles only" |
-| A pin mismatch is refused, naming the member and both digests | 6, 9 | `tests/host/CompositeResolver.test.js`, "refuses a pin that does not match" |
-| A composite containing itself is refused, naming the chain | 6 | `tests/host/CompositeResolver.test.js`, "refuses a composite that contains itself through another" |
-| Depth has a floor and a named limit | 6 | `tests/host/CompositeResolver.test.js`, "refuses beyond its limit" |
-| A port wider than what it drives is refused before any code | 5, 6 | `tests/ops/CompositeDispatcher.test.js`, "refuses a composite that asks a member for a value it cannot take" |
-| A composite loads whole or not at all | 6 | `tests/ops/CompositeDispatcher.test.js`, "loads whole or not at all" |
-| The author's settings and each port's default apply at load | 5 | `tests/ops/CompositeDispatcher.test.js`, "voicing at load" |
-| An exposed port moves exactly the parameters it drives | 5, 8 | `tests/ops/CompositeDispatcher.test.js`, "sets an exposed port on the model and on the member it drives" |
-| A composite sounds as its members wired by hand | 7 | `tests/ops/CompositeDispatcher.test.js`, "makes the same sound as the same three plugins wired by hand" |
-| Compensation across the boundary is exact | 7.4 | `tests/ops/CompositeExpansion.test.js`, "gives the same arrival, total and delays as the flat graph" |
-| Bypass is applied to the composite as one node | 7.3 | `tests/ops/CompositeDispatcher.test.js`, "takes a bypassed rack out of the signal as one node" |
-| State is keyed by member IRI, and an unknown key is ignored | 8 | `tests/host/CompositeState.test.js`, "ignores a key that names no member" |
-| A session saves a composite as one node and reopens it | 8 | `tests/ops/CompositeDispatcher.test.js`, "saves and reopens as one node" |
-| A bundle holds every member | 9.5 | `tests/host/compositeBundle.test.js`, "holds every member" |
-| A bundle of an unpinned member is refused | 9.5 | `tests/host/compositeBundle.test.js`, "a member with no pin" |
-| A flattened composite opens with no network | 9.5 | `tests/host/compositeBundle.test.js`, "opens through the resolver from the flattened file alone" |
-| Unpacking gives each member the value it had, and the result sounds the same | 9.4 | `tests/ops/CompositeUnpack.test.js`, "sounds the same as the rack did" |
-| Unpacking joins what fed the composite to its first member | 9.4 | `tests/ops/CompositeUnpack.test.js`, "joins what fed the rack to its first member" |
-| Unpacking leaves the composite untouched when a member will not load | 9.4 | `tests/ops/CompositeUnpack.test.js`, "leaves the rack exactly as it was" |
-| Unpacking refuses automation and a node that is not a composite | 9.4 | `tests/ops/CompositeUnpack.test.js`, "refuses a node that is not a composite" |
-| Packing a taken-apart rack gives a composite that sounds like the rack | 9.4 | `tests/ops/CompositePack.test.js`, "loads as a composite and sounds the same as the rack it came from" |
-| Packing changes nothing in the project, and pins every member | 9.4 | `tests/ops/CompositePack.test.js`, "changes nothing in the project" |
-| Packing says what a composite cannot carry, and refuses a selection it cannot describe | 9.4 | `tests/ops/CompositePack.test.js`, "says, rather than hides, what a composite cannot carry" |
-| `bin/pin.js` reports a pin as current only when it is | 9.2 | `tests/bin/pin.test.js`, "calls the placeholder pins stale" |
-| A straight rack renders in the reference host, and its author's voicing is applied | 9.3 | `tests/host/ReferenceHostComposite.test.js`, "is silent when its author sets Drive to zero" |
-| A host that cannot run a composite says it is one | 1, 12 | `native/jigdaw-adapter/tests/profile_test.cpp`, "a composite plugin is refused, saying that it is one" |
-| A collection checks a composite as its own profile and fetches no code | 9.5 | `tests/host/CompositeListing.test.js`, "reads a composite as its own profile" |
-| A script's `load` verifies every member's files | 9.5 | `tests/host/CompositeListing.test.js`, "files and offers the script the controls" |
-| The worked composite's pins are current, and it loads | 9.2 | `tests/host/StompRackPins.test.js`, "is pinned to every member as it is now" |
-| A composite that is not a straight chain is refused by name | 9.3 | `tests/host/ReferenceHostComposite.test.js`, "refuses a split, a join, a loop" |
+| Rule | Section |
+|---|---|
+| The shapes accept a valid composite and refuse each broken one | 2 |
+| The reader refuses what the shapes cannot say | 4, 5 |
+| No code is fetched before the whole tree is checked | 6 |
+| A pin mismatch is refused, naming the member and both digests | 6, 9 |
+| A composite containing itself is refused, naming the chain | 6 |
+| Depth has a floor and a named limit | 6 |
+| A port wider than what it drives is refused before any code | 5, 6 |
+| A composite loads whole or not at all | 6 |
+| The author's settings and each port's default apply at load | 5 |
+| An exposed port moves exactly the parameters it drives | 5, 8 |
+| A composite sounds as its members wired by hand | 7 |
+| Compensation across the boundary is exact | 7.4 |
+| Bypass is applied to the composite as one node | 7.3 |
+| State is keyed by member IRI, and an unknown key is ignored | 8 |
+| A session saves a composite as one node and reopens it | 8 |
+| A bundle holds every member | 9.5 |
+| A bundle of an unpinned member is refused | 9.5 |
+| A flattened composite opens with no network | 9.5 |
+| Unpacking gives each member the value it had, and the result sounds the same | 9.4, where offered |
+| Unpacking joins what fed the composite to its first member | 9.4, where offered |
+| Unpacking leaves the composite untouched when a member will not load | 9.4, where offered |
+| Unpacking refuses automation and a node that is not a composite | 9.4, where offered |
+| Packing a taken-apart rack gives a composite that sounds like the rack | 9.4, where offered |
+| Packing changes nothing in the project, and pins every member | 9.4, where offered |
+| Packing says what a composite cannot carry, and refuses a selection it cannot describe | 9.4, where offered |
+| A host that cannot run a composite says it is one | 1, 12 |
+| A collection checks a composite as its own profile and fetches no code | 9.5 |
+| A composite that is not a straight chain is refused by name | 9.3 |
+
+> **Informative.** Jiggy's test suite has a test for each of these rules, listed in [its own copy of this document](https://github.com/danja/jiggy/blob/main/docs/nested-plugins.md).
 
 ## 12. Not in this version
 
 - **Scaling and macros.** One knob that sets two parameters over different ranges needs a mapping, and a mapping is a modulation source.
-  It fits a Jig with a control output (TODO.md, "Modulation sources") used as a member, so that a composite stays a graph and this
+  It fits a Jig with a control output, a future modulation source, used as a member, so that a composite stays a graph and this
   document grows no formula language.
 - **A composite's own interface.** A composite has the generated panel. A `jig:ui` that talks to its members would need
   [messaging.md](messaging.md) to address a member through the host. Every plugin without one gets the generated panel.
 - **Packing a selection and putting the composite in its place.** Packing produces a profile (section 9.4), and a host cannot publish it. Swapping
   the selection for a node of the published composite needs that address to be reachable, which a person arranges.
 - **Revealing an unexposed parameter on one instance.** The author's voicing is fixed.
-- **A native host.** `native/jigdaw-adapter` runs Jigs as a serial chain and has no graph to expand a composite into. It says that the
-  plugin is a composite and that it cannot run one, which the sibling class (section 1) makes possible, and a host that cannot run
-  composites MUST do the same. A later step can run a
-  linear composite, one input to one output with no branch, because that is a chain already.
+- **Composites in a native host.** A native host that runs Jigs as a serial chain has no graph to expand a composite into. It says
+  that the plugin is a composite and that it cannot run one, which the sibling class (section 1) makes possible, as section 1 requires
+  of any host that cannot run composites. It could run a straight chain under section 9.3.
 
 ## 13. Why it is shaped this way
 
@@ -457,5 +441,5 @@ prompt people dismiss. The person who wants a different member has a straightfor
 refuse a composite of composites of composites for want of a rule, and no larger number is proposed because it would be invented.
 
 **Why the checks live where they do.** Shapes catch what SHACL Core can. The rules that need to compare two parts of one document are
-in `CompositeReader`, and the rules that need the members' profiles are in the loader, because that is where those profiles are first
+in the host's reader, and the rules that need the members' profiles are in the loader, because that is where those profiles are first
 in hand. The three are not interchangeable and a composite needs all of them.

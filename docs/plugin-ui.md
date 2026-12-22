@@ -1,5 +1,7 @@
 # Building a plugin editor with the bridge
 
+**Status:** informative. Describes a helper script for `jig:ui` authors. The rules it follows are [messaging.md](messaging.md) section 2 and [host-plugin-contract.md](host-plugin-contract.md) section 9.
+
 **A `jig:ui` page binds to ports with attributes, and a small script does the messaging.** Without it, an
 editor has to implement the whole handshake in [messaging.md](messaging.md) section 2 by hand, which is about a
 hundred lines before the first slider (`plugins/tremolo/ui/index.html` is that version). With it, a slider is

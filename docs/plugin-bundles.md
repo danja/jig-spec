@@ -3,6 +3,9 @@
 **Status:** normative for a host that opens a bundle and for a tool that makes one.
 **Extends:** [plugin-profiles.md](plugin-profiles.md), [host-plugin-contract.md](host-plugin-contract.md) section 1.
 
+Requirement keywords (MUST, MUST NOT, SHOULD, SHOULD NOT, MAY) are used in the
+[RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) sense.
+
 A Jig is a dereferenceable IRI, and installing it is a HTTP GET. That works for as
 long as somebody is serving it, which is not the same as for ever, and not the same as right
 now on a machine with no network.
@@ -98,12 +101,10 @@ unpacked into a web root is a working plugin origin.**
 
 In both forms the profile keeps its canonical IRI, through `@base` and the `<>` subject.
 
-A bundle is a **retrieval origin**, not an identity. This is the rule the profile format
-already states for a mirror, and it is why opening a bundle needs no new concept: a host
-resolves the canonical IRI from the document and rebases the resource locations onto wherever
-it actually read them from, which for an archive is the archive. `rebaseLocation` in
-`src/rdf/ProfileReader.js` and `rebase` in `native/jigdaw-adapter/src/Profile.cpp` are that
-rule, already written and already exercised cross-origin.
+A bundle is a **retrieval origin**, not an identity. This is the rule contract section 1.5 states
+for a mirror, and it is why opening a bundle needs no new concept: a host takes the canonical IRI
+from the document and rebases the resource locations onto wherever it actually read them from,
+which for an archive is the archive.
 
 Two consequences worth stating, because both are useful and neither is obvious.
 
@@ -179,7 +180,7 @@ rules:
    blank node, which the RDF conventions already required, and a canonicaliser MUST refuse one
    rather than labelling it.
 2. Omit every `jig:location`. A bundle is a retrieval origin and not an identity, which is the
-   rule `rebaseLocation` already implements for mirrors. This is safe precisely because
+   rule contract section 1.5 gives for mirrors. This is safe precisely because
    `jig:integrity` is not omitted: a rewritten location can only point at bytes that match the
    signed digest, or the load fails at section 4.
 3. Omit the provenance record itself, and every proof. The record carries this value, and a
@@ -201,13 +202,13 @@ provenance document. The key is a `sec:Multikey`: multibase base58btc of an Ed25
 behind its multicodec prefix, which is why one begins `z6Mk`.
 
 ```turtle
-<https://strandz.it/jigdaw/plugins/pulse/> sec:proof <#proof> .
+<https://example.org/plugins/pulse/> sec:proof <#proof> .
 
 <#proof>
     a sec:DataIntegrityProof ;
     sec:cryptosuite "jigdaw-eddsa-2026" ;
     sec:proofPurpose sec:assertionMethod ;
-    sec:verificationMethod <https://strandz.it/jigdaw/keys/danja#ed25519> ;
+    sec:verificationMethod <https://example.org/keys/author#ed25519> ;
     dcterms:created "2026-09-18T11:00:00.000Z"^^xsd:dateTime ;
     sec:proofValue "z3yF..." .
 ```
@@ -274,28 +275,28 @@ question about people.
 
 ## 7. Making one
 
-`bin/bundle.js <plugin-directory>` writes both forms beside each other. It reads the profile,
-walks the four declared resource properties, and refuses a plugin whose declaration is
-incomplete rather than making a bundle that will fail on the other machine.
+A tool that makes a bundle MUST refuse a plugin whose declaration is incomplete (section 1),
+rather than making a bundle that will fail on another machine, and MUST write a provenance
+record (section 5). For a composite it MUST include every member and refuse an unpinned one
+(section 9).
 
-```
-node bin/keys.js create https://strandz.it/jigdaw/keys/danja#ed25519
-node bin/bundle.js plugins/pulse --by https://danny.example/#me --key ~/.config/jigdaw/keys/ed25519.json
-node bin/verify.js plugins/pulse/pulse.jig --online
-```
+A bundle SHOULD be reproducible apart from its provenance record, which states when it was made:
+given the same plugin and the same stated time, a tool SHOULD produce the same bytes.
 
-For a composite plugin, `--members <directory>` says where its members are: a directory holding one
-plugin directory per member, named as the end of the member's IRI, as `plugins/` is. `bin/bundle.js`
-then writes the same two forms with every member in them (section 9), and `bin/verify.js` checks every pin
-and every member's files as well as the signature.
+A tool that holds signing keys SHOULD refuse to write a private key inside a version-controlled
+working tree. A verifier MUST report the three answers of section 6.2 separately, and MUST NOT
+report success if any of them fails.
 
-`bin/keys.js` refuses to write a private key anywhere inside a git working tree, and prints the
-document to serve at the verification method IRI. `bin/verify.js` prints the three answers of
-section 6.2 separately and exits non-zero if any of them fails.
-
-A bundle is reproducible apart from its provenance record, which states when it was made.
-`--date` pins that, and two bundles of one plugin made at the same stated time are the same
-bytes.
+> **Informative.** Jiggy provides tools that do this: `bin/keys.js` makes a key and prints the
+> document to serve at its verification method IRI, `bin/bundle.js` writes both forms (with
+> `--members` for a composite and `--date` to pin the stated time), and `bin/verify.js` prints the
+> three answers and exits non-zero if any fails.
+>
+> ```
+> node bin/keys.js create https://example.org/keys/me#ed25519
+> node bin/bundle.js plugins/pulse --by https://example.org/people/me --key path/to/ed25519.json
+> node bin/verify.js plugins/pulse/pulse.jig --online
+> ```
 
 ## 8. What is still deliberately absent
 
@@ -325,7 +326,7 @@ bundle holds what the profile declares, would give a composite a bundle with no 
 members that may not be reachable. So a bundle of a composite holds the composite and, recursively, every
 member.
 
-**A composite whose members are not all pinned cannot be bundled.** `jig:pinnedDigest` (made with `node bin/pin.js`, [nested-plugins.md](nested-plugins.md) section 9.2) is the canonical
+**A composite whose members are not all pinned cannot be bundled.** `jig:pinnedDigest` ([nested-plugins.md](nested-plugins.md) section 9) is the canonical
 digest (section 5) of the member's profile, written in the composite's published profile. A tool MUST refuse
 to bundle a composite with an unpinned member, naming it, as it refuses a plugin with an undeclared file. The pin
 cannot be added at bundling, because the canonical digest names one plugin whichever way it was delivered,

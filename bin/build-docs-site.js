@@ -53,22 +53,22 @@ const GROUP_OF = {
   'plugin-profiles': 'Specification',
   messaging: 'Specification',
   latency: 'Specification',
-  'project-format': 'Specification',
-  webmcp: 'Specification',
   namespace: 'Specification',
-  'module-abi': 'Specification',
-  'plugin-bundles': 'Specification',
-  'plugin-collections': 'Specification',
-  wam: 'Specification',
-  'for-hosts': 'Guides',
+  'module-abi': 'Optional modules',
+  'plugin-bundles': 'Optional modules',
+  'plugin-collections': 'Optional modules',
+  'nested-plugins': 'Optional modules',
+  'svg-skins': 'Optional modules',
+  'html-skins': 'Optional modules',
+  'project-format': 'Host application',
+  webmcp: 'Host application',
   'for-plugin-authors': 'Guides',
+  'for-hosts': 'Guides',
   'for-juce-developers': 'Guides',
-  'nested-plugins': 'Specification',
-  'svg-skins': 'Specification',
-  'html-skins': 'Specification',
-  'plugin-ui': 'Guides'
+  'plugin-ui': 'Guides',
+  wam: 'Background'
 }
-const GROUP_ORDER = ['Specification', 'Guides', 'Background']
+const GROUP_ORDER = ['Specification', 'Optional modules', 'Host application', 'Guides', 'Background']
 
 marked.use({
   gfm: true,
@@ -103,14 +103,15 @@ function titleOf (markdown, fallback) {
 }
 
 /** The first ordinary paragraph, for <meta name="description">: paragraph
- * blocks (split on blank lines), skipping the heading, a `**Version:**`
- * metadata block if the document opens with one, and anything that is a
+ * blocks (split on blank lines), skipping the heading, a `**Version:**` or `**Status:**`
+ * metadata block if the document opens with one, the requirement keywords line, and anything that is a
  * heading, a blockquote, code or a list rather than prose. Markdown syntax
  * is stripped so the description reads as plain text. Truncated, because a
  * description is a summary, not the document. */
 function descriptionOf (markdown) {
   const blocks = markdown.trim().split(/\n{2,}/)
-  const isMeta = block => /^\*\*Version:\*\*/.test(block.trim())
+  const isMeta = block => /^\*\*(Version|Versions|Status):\*\*/.test(block.trim()) ||
+    /^Requirement keywords/.test(block.trim())
   const isProse = block => {
     const t = block.trim()
     return t.length > 0 && !/^[#>`|-]/.test(t)

@@ -3,6 +3,9 @@
 **Status:** normative for a host that opens a collection and for anyone publishing one.
 **Extends:** [host-plugin-contract.md](host-plugin-contract.md) sections 1 and 3.
 
+Requirement keywords (MUST, MUST NOT, SHOULD, SHOULD NOT, MAY) are used in the
+[RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) sense.
+
 A collection is a list of plugins published as one Turtle file at one URL. It gives a person
 something to hand a host that means "these", whether that is a set of reverbs, the plugins
 from one author, or the ones a tutorial uses. A host given the URL can list the plugins,
@@ -46,7 +49,7 @@ name of each plugin it includes.
 
 A document MUST contain exactly one `jig:PluginCollection`. The collection MUST be named by
 an IRI, either the document's own (`<>`) or a fragment of it, never a blank node
-([CLAUDE.md](https://github.com/danja/jiggy/blob/main/CLAUDE.md), RDF conventions).
+([plugin-profiles.md](plugin-profiles.md), "Resources are named, never blank").
 
 Each `dcterms:hasPart` value MUST be a plugin IRI as contract section 1.1 defines it: `https:`,
 or `http:` on loopback only. It is the same IRI a host would be given to load the plugin by
@@ -80,7 +83,7 @@ A profile states an explicit `@base` so it means the same thing wherever it is r
 collection MAY omit `@base`. Relative references then resolve against the URL the collection
 was fetched from, so a collection published next to its plugins names them as
 `<../plugins/pulse/>` and keeps working on every host that serves the pair, including
-`localhost`. `web/collections/jigdaw.ttl` is written this way.
+`localhost`.
 
 A collection of plugins served from somewhere else names them absolutely. The same reasoning
 extends to referring to a plugin anywhere outside a collection document too: see
@@ -156,8 +159,8 @@ Where a collection and a profile disagree, the profile is right.
   usually means the collection is out of date.
 - **Identity.** A member's IRI is where its profile is fetched from, and the subject of the
   profile is the plugin's identity. They differ legitimately for a mirror or a local
-  checkout, where the profile's explicit `@base` names the canonical origin (see
-  [plugin-profiles.md](plugin-profiles.md)). A host SHOULD report the difference and MUST NOT
+  checkout, where the profile's explicit `@base` names the canonical origin (contract
+  section 1.5). A host SHOULD report the difference and MUST NOT
   refuse the member for it.
 
 ### 3.4 What a host shows
@@ -165,44 +168,31 @@ Where a collection and a profile disagree, the profile is right.
 A host MUST offer to load each member that passed section 3.2, by the IRI the collection
 gives. A host MUST NOT offer a load control for a member that failed; it shows the member's
 name and the reason instead. A disabled control reads the same as an enabled one to a screen
-reader, so leaving it out is the version of this that carries the information
-([CLAUDE.md](https://github.com/danja/jiggy/blob/main/CLAUDE.md), interface rules).
+reader, so leaving it out is the version of this that carries the information.
 
 Loading a member is loading a plugin, with no shortcut. Being in a collection does not skip
 consent for a foreign plugin (contract section 12.4), integrity verification (section 3.2), or
 anything else.
 
-## 4. In the browser host
+## 4. Sharing a collection (informative)
 
-`src/rdf/CollectionReader.js` reads a parsed collection into a plain object.
-`src/catalogue/CollectionLoader.js` implements section 3, taking the member check as an
-injected function; the page passes `PluginLoader.loadProfile`, which is steps 1 and 2 of
-contract section 3.1 and nothing after.
-
-The page has an "Open a collection" form under "Load by IRI", and opens one given in the query
-string, so a collection can be shared as a link:
+A host that opens a collection named in its own URL lets a collection be shared as a link, for
+example:
 
 ```
-https://strandz.it/jigdaw/?collection=https://example.org/collections/reverbs
+https://host.example/?collection=https://example.org/collections/reverbs
 ```
 
-`web/collections/jigdaw.ttl` is the collection of every plugin in this repository, and is what
-the form offers by default. Published, it is
-[strandz.it/jigdaw/collections/jigdaw.ttl](https://strandz.it/jigdaw/collections/jigdaw.ttl):
+A collection document is ordinary Turtle, so it can be read without a host:
 
 ```sh
-curl -H "Accept: text/turtle" https://strandz.it/jigdaw/collections/jigdaw.ttl
+curl -H "Accept: text/turtle" https://example.org/collections/reverbs
 ```
 
-The same set with screenshots instead of triples is the
-[plugin gallery](https://strandz.it/jigdaw/gallery.html), built by
-[bin/build-gallery.js](https://github.com/danja/jiggy/blob/main/bin/build-gallery.js): one headless screenshot per generated
-panel, grouped into generative, MIDI, instruments and processors.
+A foreign plugin (contract section 12) is not a `jig:WebPlugin`, so a host that checks members as
+native plugins shows it as not loadable from the collection. Loading it through the host's
+foreign path, with consent, is unaffected.
 
-`tests/catalogue/CollectionLoader.test.js` opens it against the real profiles on disk, fails
-if it and `plugins/` disagree in either direction, and checks that opening it fetches the
-document and the profiles and nothing else.
-
-A foreign plugin (contract section 12) is refused by `loadProfile`, which reads native
-profiles only, so a collection that includes one shows it as not loadable here. Loading it
-through the foreign path by hand still works.
+Jiggy implements this section, opens collections from its page and from the query string, and
+publishes the collection of its own plugins at
+[strandz.it/jigdaw/collections/jigdaw.ttl](https://strandz.it/jigdaw/collections/jigdaw.ttl).

@@ -1,65 +1,33 @@
 # The agent surface
 
 **Version:** 0.1.0-draft
-**Status:** design. The tool surface below is specified; the browser API it binds to is not
-settled, and this document says so where it matters.
+**Status:** informative. It describes the agent surface Jiggy exposes, as a worked example of the
+rules in [host-plugin-contract.md](host-plugin-contract.md) section 9.3, which are what a host
+offering such a surface is held to. Nothing here is required of a plugin or of a host.
 
-JigDAW exposes its operations to an agent running in the browser, through
-[WebMCP](https://github.com/webmachinelearning/webmcp). The tools are the same operations
-the editor uses, through the same dispatcher, per contract section 9.3. There is no second
-implementation and there are no agent-only operations.
+A host can expose its operations to an agent running in the browser through
+[WebMCP](https://github.com/webmachinelearning/webmcp). In the design described here the tools are
+the same operations the editor uses, through the same dispatcher, as contract section 9.3 requires.
+There is no second implementation and there are no agent-only operations.
 
 ## What is settled and what is not
 
-The **tool surface** is a design decision this project makes, and it is specified here.
+The **tool surface** below is a design decision of one host. Another host is free to offer a
+different one.
 
-The **binding** is not. WebMCP is an emerging proposal for how a page declares tools to a
-user agent, and the shape of that API is still moving. This document therefore specifies
-tool names, arguments and semantics, and deliberately does not specify how they are
-registered. When the API settles, one adapter module binds these tools to it, and nothing
-else in the project changes. Treat any code that reaches past that adapter as a defect.
+The **binding** is not settled anywhere. WebMCP is an emerging proposal for how a page declares
+tools to a user agent, and the shape of that API is still moving. This document therefore gives
+tool names, arguments and semantics and deliberately not how they are registered. When the API
+settles, one adapter binds these tools to it, and nothing else need change.
 
-Everything below is also reachable without WebMCP, because the tools are the dispatcher's
-operations. transmission's MCP server exposes the same kind of surface for the native host,
-and Jiggy has a local bridge that exposes this one over ordinary MCP.
-
-## The local bridge
-
-**An MCP client on the same machine can drive an open Jiggy page through `npm run
-mcp-bridge`.** The session lives in the browser tab, with its audio, and a tab cannot accept a
-connection, so the bridge (`bin/mcp-bridge.js`, `src/mcp/BridgeServer.js`) holds a Streamable
-HTTP endpoint at `http://127.0.0.1:8749/mcp` and the page connects out to it
-(`src/mcp/BridgeClient.js`). Each tool call goes down to the tab over a server-sent event
-stream, runs through the same surface WebMCP and the console use, and its result comes back by
-POST. The bridge lists its tools from `src/mcp/tools.js` and implements none of them.
-
-```sh
-npm run mcp-bridge                     # prints a token
-claude mcp add --transport http jiggy http://127.0.0.1:8749/mcp
-```
-
-Paste the token into the page's Agent bridge section and press Connect. The page writes each
-call an agent makes to its log.
-
-It is local by construction, and each of these is checked by `tests/mcp/BridgeServer.test.js`:
-
-- It listens on loopback only, and refuses a request whose `Host` is not loopback, which is what
-  stops a web page reaching it by DNS rebinding.
-- It refuses a browser request from any page not itself on loopback, on both endpoints.
-- A tab must present the token the bridge printed when it started. Other pages on the machine
-  can reach loopback; they cannot know the token. A person pastes it, which is the pairing.
-- One tab at a time: a tab presenting the token replaces the one before, as a reload does.
-- A call waits `bridgeCallTimeoutMs` from `web/host.json` for the page, then fails and says so.
-  With no page connected, a call fails at once, saying how to connect one.
-
-It is a development tool and is never deployed: it needs the MCP SDK, a dev dependency, and the
-deployment runs no `npm install`. `bridgePort` in `web/host.json` is read by both ends, so they
-cannot disagree about where the bridge is.
+The same tools are reachable without WebMCP, because they are the dispatcher's operations: Jiggy
+also exposes them to MCP clients on the same machine through a local bridge, described in its own
+documentation.
 
 ## Search is demand-driven
 
 The catalogue holds hundreds of plugins and an agent cannot read them all. So discovery is
-two steps, following transmission's design:
+two steps:
 
 1. `plugins_search` returns candidates matched on role and signal semantics, with just
    enough to choose between them.
@@ -127,8 +95,7 @@ first to find out whether it will run here. Load a chosen member afterwards with
 changeset is atomic: all of it applies or none does.
 
 **Optimistic concurrency.** A changeset carries `expectedRevision`, the revision the caller
-last observed, and is rejected if the project has moved on. This is transmission's design
-and it exists because an agent and a person editing the same project is the normal case
+last observed, and is rejected if the project has moved on. It exists because an agent and a person editing the same project is the normal case
 here, not an exotic one. A rejected changeset returns the current revision and what changed,
 so the caller can retry against it.
 
@@ -266,9 +233,8 @@ round trips and twenty revisions.
 | `status` | | Revision, track, node and clip counts, transport, whether anything is failing |
 | `diagnostics` | | Engine detail, including the last error per node |
 
-`status` is deliberately small and cheap. An agent should call it before making changes,
-which is transmission's instruction to its own clients and the reason its server states it
-in the server description rather than hoping.
+`status` is deliberately small and cheap. An agent should call it before making changes, and a
+server does best to say so in its own description rather than hoping.
 
 ## Errors are located
 
@@ -282,17 +248,14 @@ twice.
 
 ## What agents must not be able to do
 
-The tool surface is not a general capability. An agent using it MUST NOT be able to:
+The tool surface is not a general capability. Contract section 9.3 lists what a surface for agents
+or scripts must not let its caller do: reach a plugin's frame or any origin directly, bypass
+validation or integrity verification, touch the host's storage or credentials, or construct an audio
+node except by loading a plugin. In this design the last means through `plugin_load`.
 
-- reach a plugin's user interface frame, or any origin, directly;
-- bypass profile validation or integrity verification when loading a plugin;
-- read or write host storage or credentials;
-- construct an audio node other than through `plugin_load`.
-
-Those are not omissions to be filled in later. A tool that offered any of them would
-undo the isolation that contract sections 3.2, 9.1 and 11 exist to create, and an agent
-acting on a profile fetched from an arbitrary origin is exactly the situation they were
-written for.
+Those are not omissions to be filled in later. A tool that offered any of them would undo the
+isolation that contract sections 3.2, 9.1 and 11 exist to create, and an agent acting on a profile
+fetched from an arbitrary origin is exactly the situation they were written for.
 
 ## Open
 
@@ -300,7 +263,7 @@ written for.
   slowly, which does not sit well inside an atomic operation. Probably load first, then
   apply, with the node id as the join.
 - Whether `jigdaw://plugins` should federate to the catalogue live or serve only what the
-  local store holds. See `docs/architecture.md`.
+  local store holds.
 
 ## A worked example
 

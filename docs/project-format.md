@@ -1,38 +1,35 @@
 # Project format
 
 **Version:** 0.1.0-draft
-**Status:** normative for the graph model. The serialisation is Turtle or JSON-LD.
+**Status:** optional host application format. Normative for a host that reads or writes sessions in
+this format; a plugin, and a host that only loads plugins, need none of it. The serialisation is
+Turtle or JSON-LD.
+
+The graph model (nodes, plugin IRIs, connections, settings and state, revision, the two graphs and
+the serialisation rules) is what any host that saves a graph of Jigs can share. The rest records the
+features of a digital audio workstation (tracks, clips, the master, sends, envelopes, layout and
+scripts). Those are tangential to the plugin format, and passages describing how a host plays them
+are marked informative.
+
+Requirement keywords (MUST, MUST NOT, SHOULD, SHOULD NOT, MAY) are used in the
+[RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) sense.
 
 A JigDAW project says which tracks there are, which plugins are loaded on them, how they are
 wired, what their parameters are set to, what the tracks play against the transport, and what
 the transport is doing. It is RDF, it validates against
 `vocabs/shapes.ttl`, and the worked example is `examples/session-project.ttl`.
 
-## The inherited conflict, and how it is resolved
+## No lists
 
-transmission's projects are the precedent for this format, and they use `rdf:List` for
-ordered pipes and for connections:
-
-```turtle
-:main a :Transmission ;
-    :pipe ( :system-input :system-output :plugin-1 :plugin-2 ) ;
-    :connections ( [ :from :plugin-1 ; :to :plugin-2 ; :kind "midi" ] ) .
-```
-
-valis went the other way and forbids it: topology is modelled with explicit arcs, "so the
-graph is a faithful picture of the dataflow". `AGENTS.md` here inherits valis's rule. So the
-precedent and the rule disagree, and the disagreement had to be settled rather than
-inherited.
-
-**It is settled in valis's favour, and more strongly.** There is no `rdf:List` anywhere in a
-JigDAW project.
+There is no `rdf:List` anywhere in a JigDAW project. Topology is modelled with explicit arcs, so the
+graph is a faithful picture of the dataflow.
 
 The reasoning is that a project contains two things that look ordered, and neither one is.
 
 **Processing order is derived, not declared.** Web Audio determines processing order from
 the connections. A declared order would be a second answer to a question the graph already
-answers, and when the two disagree there is no rule for which wins. transmission needs its
-pipe list because it schedules its own graph; JigDAW does not, because the platform does.
+answers, and when the two disagree there is no rule for which wins. A system that schedules its
+own graph needs a list; a JigDAW host does not, because the platform does.
 
 **Everything else that looks ordered is keyed.** A tempo change happens at a beat. A scale
 point has a value. Keying it explicitly is better than a list on three counts: inserting in
@@ -58,7 +55,7 @@ session. They are not part of what a revision covers, nothing compiles them, and
 not an undo step.
 
 The project node may also say `jig:alignTracks true` or `false`: whether the session's tracks are
-delayed to line up with one another for latency ([latency.md](latency.md), "Between tracks"). It is
+delayed to line up with one another for latency ([latency.md](latency.md) section 7). It is
 how the session wants to be played, so it is outside a revision and not an undo step, like the words
 above. A host that opens the session uses it, and says so. Left out, the session does not say and
 the person's own preference decides; a host writes it only once a person has chosen, so a session
@@ -127,7 +124,8 @@ silent whether or not it is soloed. Absent means unity, centre, heard.
 `jig:armed` says the track is armed to record and `jig:recordSource` (`"midi"` or `"audio"`) what it records. A writer
 puts them down only where they are set; absent means not armed, and the host chooses the source from what the track takes in.
 
-A frozen track may carry a single `jig:freezeState` string. Jiggy uses it to restore clips and plugins on Unfreeze.
+A frozen track may carry a single `jig:freezeState` string, opaque to every host but the one that wrote it, which can use it to
+restore clips and plugins on Unfreeze.
 The rendered audio and muted source clips remain ordinary clips. A host that does not implement Unfreeze can still play the rendered audio.
 
 `jig:routedAudioMuted` suppresses audio arriving via track outputs and audio sends without removing those routes.
@@ -201,22 +199,20 @@ clips and notes as `rdf:List`, and here each is a named resource on its own arc 
   from `jig:offsetSeconds` every that many beats. Each repeat is cut where the next begins, and silent past the end of the
   file; the clip's fades are at its two ends, not at each repeat. Repeats are placed by the tempo map and the file is
   never stretched. Absent means no loop, and a session saved before this existed reads as having none.
-- A MIDI clip may be a launcher clip. `jig:scene`, a whole number from zero, is the row of the clip launcher it sits in
-  ([clip-launcher.md](https://github.com/danja/jiggy/blob/main/docs/clip-launcher.md)). Such a clip has no place on the timeline: its `trn:startBeat` is 0 and the
+- A MIDI clip may be a launcher clip. `jig:scene`, a whole number from zero, is the row of the clip launcher it sits in.
+  Such a clip has no place on the timeline: its `trn:startBeat` is 0 and the
   arrangement does not play, draw or export it. A track has at most one clip in each scene. Absent means an ordinary clip
   on the timeline, and a session saved before this existed reads as having none.
 - The transport may carry `jig:launchQuantise`, one of `none`, `beat`, `bar`, `2bars` and `4bars`: how long a clip launcher launch or
   stop waits, counted from the start of the transport. Absent means `bar`, and a session saved before this existed reads as `bar`. It is
   written only when it is not `bar`.
 - A note may carry `jig:chance`, above 0 and at most 1: how likely it is to sound each time its place comes round. Absent means 1, and a chance of 1
-  is never written. The draw is made from the node it plays into, its pitch and the time it falls at (`src/engine/Chance.js`), never from a clock, so
+  is never written. The draw is made from the node it plays into, its pitch and the time it falls at, never from a clock, so
   the same piece rendered twice sounds the same, a live play from the same start makes the same choices as the render, and each pass of a loop draws
   again. A MIDI file exported from a clip holds every note, chance or not.
 - Clips on one track may overlap, and the rule is that nothing is done about it. The model keeps each clip whole where it was put, and an edit
   that moves, lengthens, duplicates or pastes a clip over another never cuts, pushes or refuses either. Every clip plays: the notes of overlapping MIDI
-  clips are all sent, and overlapping audio clips are all started and sum. (Decided 2026-10-24 by writing down what the host does; the other
-  choices, clipping the older clip or moving one to a new lane, would be a preference to add with the edit that needs it. Pinned by
-  `tests/engine/ClipOverlap.test.js`.)
+  clips are all sent, and overlapping audio clips are all started and sum.
 - A clip belongs to its track. Removing the track removes its clips, unless the removal moves
   the track's nodes to another track, in which case the clips move with them.
 - An audio clip refers to its audio by `jig:source` and never embeds it. A session is a
@@ -271,8 +267,7 @@ expand a composite when reading a project, and a writer MUST NOT write its membe
 
 ## Master, sends, markers, regions, signatures and envelopes
 
-Facts about the sound and the arrangement, in the project graph, so each bumps the revision. The
-reasoning for every choice is in [track-view-terms.md](https://github.com/danja/jiggy/blob/main/docs/track-view-terms.md). A writer MUST NOT
+Facts about the sound and the arrangement, in the project graph, so each bumps the revision. A writer MUST NOT
 write any of this for a project that does not use it, so a session from before these terms is
 unchanged when saved.
 
@@ -292,17 +287,14 @@ A point carries `jig:atBeat`, `jig:pointValue` in the parameter's own units, and
 `jig:Step`, `jig:Linear` or `jig:Smooth`. Points are keyed by beat and read in beat order, never
 by their place in the file.
 
-A host plays an envelope on a plugin parameter by scheduling the parameter on the audio clock, from
-stream position and not from block counting. A point's curve is how the value leaves it towards the
-next point. Before the first point the value holds the first point's value and after the last it holds
-the last. When a loop begins a pass the value is set to what the envelope has at the loop start, partway
-along a segment if the loop starts inside one, so every pass sounds alike. Stopping puts the parameter
-back to the value set by hand, which the envelope never overwrites in the project. Jiggy does this for
-node parameters and for the master's level and pan, which it holds against its own rebuilds of the graph while
-an envelope plays on them and releases on Stop or on a change by hand; a tempo envelope is not played on a parameter but is the tempo map:
-when a project has one with points, it replaces the transport's own tempo points, and its curves say how the
-tempo moves (step holds, linear is a straight line in beats per minute across the beats, smooth is smoothstep),
-so seconds, positions, the scheduler and audio clips all follow it. Without one, the transport's points hold.
+> **Informative.** How a host plays an envelope. It schedules the parameter on the audio clock, from stream
+> position and not from block counting. A point's curve is how the value leaves it towards the next point. Before
+> the first point the value holds the first point's value, and after the last it holds the last. When a loop
+> begins a pass, the value is set to what the envelope has at the loop start, so every pass sounds alike.
+> Stopping puts the parameter back to the value set by hand, which the envelope never overwrites in the project.
+> A tempo envelope is not played on a parameter: it is the tempo map, replacing the transport's own tempo points
+> when it has any, and its curves say how the tempo moves (step holds, linear is a straight line in beats per
+> minute, smooth is smoothstep), so positions, scheduling and audio clips all follow it.
 
 Three rules the shapes cannot say, and the model enforces:
 
@@ -333,25 +325,18 @@ the node the sum of every track arrives at. Removing that node, or moving it off
 The master's chain is not counted in any track's latency, because every track passes through it and so it delays them all
 alike.
 
-Status of behaviour: the host reads, writes, edits, undoes and validates all of this. Sends,
-bus outputs and the master reach the audio: a send is a gain into another track's arrival
-point, taken before or after the fader; a bus output feeds a track's strip into another's
-instead of the master; the master's level, pan and mute act on everything that reaches the
-speakers. Envelopes are played by the scheduler. Signature changes are followed by everything that counts bars: the
-position, the click's accent, the transport message's `timeSignature`, the ruler, bar snapping and every bar and beat a
-label names; a beat is the unit of time throughout, so the notes and audio do not move. A track's
-alignment delay (latency.md, "Between tracks") lines up the tracks feeding one place, the master or a bus, and counts
-the latency of a bus on what comes out of it; a send is a parallel copy and is not aligned.
+> **Informative.** What a host does with these terms. A send is a gain into another track's arrival point, taken
+> before or after the fader. A bus output feeds a track's strip into another's instead of the master. The master's
+> level, pan and mute act on everything that reaches the speakers. Signature changes are followed by everything
+> that counts bars, including the transport message's `timeSignature`; a beat is the unit of time throughout, so
+> notes and audio do not move. Track alignment is [latency.md](latency.md) section 7.
 
 ## Revision
 
 `jig:revision` increments on every committed change. A changeset names the revision its
-author last observed and is rejected if the project has moved on, per
-[webmcp.md](webmcp.md).
-
-This is transmission's design and it is here for the same reason plus one more: an agent and
-a person editing the same project is the normal case in a system with a built-in agent
-surface, not an exotic one.
+author last observed and is rejected if the project has moved on. This optimistic concurrency
+matters because an agent and a person editing the same project at once is the normal case for a
+host with an agent surface ([webmcp.md](webmcp.md)), not an exotic one.
 
 ## Two graphs
 
@@ -361,7 +346,7 @@ itself.
 Dragging a node on screen must not invalidate a compiled audio graph. If position and
 topology are in one graph, every layout change looks like a project change: it bumps the
 revision, invalidates caches, and conflicts with a concurrent edit that has nothing to do
-with it. Separating them is valis's rule and the cost of ignoring it is paid continuously.
+with it. The cost of not separating them is paid continuously.
 
 ### The editor graph in a saved session
 
@@ -412,7 +397,7 @@ The subjects are fragments of the session IRI, as everywhere else. What it state
 | | `dcterms:modified` | optional, when it was saved, an `xsd:dateTime` |
 
 **A host that opens a session MUST NOT run a script found in it.** It may show the text, and says that it has not been
-run. A script is run by a person, and the host checks it in full first ([livecoding.md](https://github.com/danja/jiggy/blob/main/docs/livecoding.md)): a session from
+run. A script is run by a person, and the host checks it in full first: a session from
 somewhere else must do nothing the moment it is opened. A reader MUST NOT fail to open a session because its scripts
 document is missing or unreadable. The ids a session is opened over are reused, so opening a session replaces whatever
 scripts the previous one held, as it replaces the editor graph.
