@@ -7,11 +7,11 @@ the profile states, and runs the plugin in an `AudioWorklet`, usually with its s
 processing in WebAssembly. There is no registry and no install step: publishing a plugin is
 putting files on a web server.
 
-This repository is the **JigDAW specification**: the normative documents, the vocabulary,
+This repository is the **Jig specification**: the normative documents, the vocabulary,
 the SHACL shapes that check profiles, and worked examples.
 
 - [Read the specification](https://strandz.it/jig-spec/) · [GitHub Pages mirror](https://danja.github.io/jig-spec/)
-- [Open Jiggy](https://strandz.it/jiggy/), the reference host · [Source](https://github.com/danja/jiggy)
+- [Open Jiggy](https://strandz.it/jiggy/), a testbed DAW for Jigs · [Source](https://github.com/danja/jiggy)
 - [Browse Jig Essentials](https://strandz.it/jig-essentials/), a plugin collection · [Source](https://github.com/danja/jig-essentials)
 
 **Status:** version 0.1.0-draft. The core is implemented and in use, but anything may still

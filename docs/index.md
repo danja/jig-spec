@@ -5,6 +5,9 @@ plugin's profile, an RDF description of its ports, resources and host requiremen
 reads the profile, checks what the plugin needs, verifies its code against the digests the
 profile states, and runs it in an `AudioWorklet`. There is no registry and no install step.
 
+To try Jigs, open [Jiggy](https://strandz.it/jiggy/), a testbed DAW that runs in the browser, or browse
+[Jig Essentials](https://strandz.it/jig-essentials/), a collection of plugins.
+
 This specification is version **0.1.0-draft**. It is a working draft and may change.
 
 ## How to read it
@@ -96,6 +99,6 @@ section 9.3.
 
 ## Implementations
 
-- [Jiggy](https://github.com/danja/jiggy) is a browser DAW and a reference host. It is a separate
+- [Jiggy](https://github.com/danja/jiggy) is a browser DAW and the format's testbed. It is a separate
   project: where a document mentions it, the passage is informative.
 - [Jig Essentials](https://github.com/danja/jig-essentials) is a collection of plugins.

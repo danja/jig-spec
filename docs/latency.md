@@ -91,7 +91,7 @@ happens instead.
 MUST refuse a graph with a cycle that does not, and MUST report which connections form the
 cycle.
 
-This is not a JigDAW invention and cannot be worked around. The Web Audio API permits a
+This is not a Jig invention and cannot be worked around. The Web Audio API permits a
 cycle only if a `DelayNode` lies within it; a cycle without one outputs silence. So a graph
 that violates this rule does not fail loudly, it simply stops making sound, which is the
 worst available outcome. Refusing it and naming the cycle is strictly better.

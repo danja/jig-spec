@@ -38,7 +38,7 @@ const SITE = 'https://strandz.it/jig-spec/'
 const brandDir = join(docsDir, 'images', 'jigdaw-brand')
 const BRAND_FILES = [
   'favicon.ico', 'favicon.svg', 'apple-touch-icon.png',
-  'jigdaw-logo-dark.svg', 'jigdaw-social-card.png'
+  'jig-logo-dark.svg', 'jig-social-card.png'
 ]
 
 hljs.registerLanguage('turtle', turtle)
@@ -80,6 +80,23 @@ marked.use({
         ? hljs.highlight(text, { language }).value
         : escapeHtml(text)
       return `<pre><code class="hljs${known ? ` language-${language}` : ''}">${highlighted}</code></pre>`
+    },
+    // Each cell carries its column's name, so docs-site.css can lay a row out as
+    // a labelled block on a narrow screen. That layout takes away a table's
+    // meaning for assistive technology in some browsers, so the roles are
+    // written out. The inner div keeps a cell's text and code together beside
+    // its label, where each would otherwise become a grid item of its own.
+    table ({ header, rows }) {
+      const inline = cell => this.parser.parseInline(cell.tokens)
+      const labels = header.map(cell => escapeHtml(cell.text.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*_`]/g, '')).replace(/"/g, '&quot;'))
+      const head = header.map(cell => `<th role="columnheader" scope="col">${inline(cell)}</th>`).join('')
+      const body = rows.map(row => `<tr role="row">${row.map((cell, i) =>
+        `<td role="cell" data-label="${labels[i]}">${cell.text ? `<div>${inline(cell)}</div>` : ''}</td>`).join('')}</tr>`).join('\n')
+      return `<div class="table" tabindex="0" role="region" aria-label="Table: ${labels.filter(Boolean).join(', ')}"><table role="table">
+<thead role="rowgroup"><tr role="row">${head}</tr></thead>
+<tbody role="rowgroup">
+${body}
+</tbody></table></div>\n`
     }
   }
 })
@@ -120,7 +137,7 @@ function descriptionOf (markdown) {
   // A document with no prose paragraph yet, such as one only just created
   // and not written, still needs a page: the title on its own is a fine
   // description of a document that is otherwise empty.
-  if (!block) return titleOf(markdown, 'A JigDAW specification document')
+  if (!block) return titleOf(markdown, 'A Jig specification document')
   const text = block.replace(/\n/g, ' ')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/[*_`]/g, '')
@@ -175,35 +192,42 @@ function sidebar (current) {
 }
 
 function page ({ name, title, description, bodyHtml }) {
+  // The home page is already called "Jig specification".
+  const heading = escapeHtml(name === 'index' ? title : `${title} : Jig`)
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(title)} : JigDAW</title>
+<title>${heading}</title>
 <meta name="description" content="${escapeHtml(description)}">
 <meta name="theme-color" content="#10183A">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta property="og:title" content="${escapeHtml(title)} : JigDAW">
+<meta property="og:title" content="${heading}">
 <meta property="og:description" content="${escapeHtml(description)}">
-<meta property="og:image" content="${SITE}jigdaw-social-card.png">
+<meta property="og:image" content="${SITE}jig-social-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:url" content="${SITE}${name}.html">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="${SITE}jigdaw-social-card.png">
-<meta name="twitter:image:alt" content="JigDAW: A plugin is a URL. A row of interlocking jigsaw pieces with waveform edges, one yellow piece lifting out.">
+<meta name="twitter:image" content="${SITE}jig-social-card.png">
+<meta name="twitter:image:alt" content="Jig: A plugin is a URL. A row of interlocking jigsaw pieces with waveform edges, one yellow piece lifting out.">
 <link rel="stylesheet" href="docs.css">
 </head>
 <body>
 <div class="shell${name === 'index' ? ' landing' : ''}">
   <aside class="sidebar">
-    <a class="brand" href="index.html"${name === 'index' ? ' aria-current="page"' : ''}><img src="jigdaw-logo-dark.svg" alt="JigDAW" width="574" height="200"></a>
+    <a class="brand" href="index.html"${name === 'index' ? ' aria-current="page"' : ''}><img src="jig-logo-dark.svg" alt="Jig" width="336" height="200"></a>
     <p class="tagline">A plugin format native to the web</p>
     <nav aria-label="Documentation">
 ${sidebar(name)}
+      <div class="nav-group">
+        <h2>Elsewhere</h2>
+        <a href="https://strandz.it/jiggy/">Jiggy, a testbed DAW</a>
+        <a href="https://strandz.it/jig-essentials/">Jig Essentials plugins</a>
+      </div>
     </nav>
     <a class="github" href="${REPO}">Source on GitHub &#8599;</a>
   </aside>

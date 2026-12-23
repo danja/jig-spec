@@ -1,4 +1,4 @@
-# JigDAW Host and Plugin Contract
+# Jig Host and Plugin Contract
 
 **Version:** 0.1.0-draft
 **Status:** normative. An implementation claiming conformance follows this document exactly.
@@ -12,8 +12,8 @@ one of those keywords. Rationale, examples, and any section whose heading ends "
 block quote that opens **Informative**, add no requirement. Such passages may describe what a
 particular implementation does; no implementation is part of the specification.
 
-This document specifies what a JigDAW host guarantees and what a Jig must do
-in return. A Jig is a plugin conforming to this specification. JigDAW is the specification. It is the web-native equivalent of a plugin API such as
+This document specifies what a Jig host guarantees and what a Jig must do
+in return. A Jig is a plugin conforming to this specification. Jig is the name of the format, and this document is its core. It is the web-native equivalent of a plugin API such as
 [VST3](https://steinbergmedia.github.io/vst3_dev_portal/) or
 [LV2](https://lv2plug.in/), and it assumes the
 [Web Audio API](https://www.w3.org/TR/webaudio/) and
@@ -39,7 +39,7 @@ installation is having fetched it.
 `http:` IRIs MUST NOT be used, **except on loopback**, where `http://localhost`,
 `http://127.0.0.1` and `http://[::1]` MUST be accepted.
 
-Away from loopback, a page serving a JigDAW host is served over TLS and a browser refuses
+Away from loopback, a page serving a Jig host is served over TLS and a browser refuses
 mixed content, so an `http:` plugin is unreachable in practice as well as unsafe in
 principle.
 

@@ -37,7 +37,7 @@ a:hover { text-decoration:underline; }
 .sidebar .brand {
   display:block; margin:0 0 4px -6px;
 }
-.sidebar .brand img { display:block; width:190px; max-width:100%; height:auto; }
+.sidebar .brand img { display:block; width:111px; max-width:100%; height:auto; }
 .sidebar .brand:hover { text-decoration:none; }
 .sidebar .tagline { margin:2px 0 22px; font-size:12.5px; color:var(--faint); }
 
@@ -63,7 +63,7 @@ a:hover { text-decoration:underline; }
 
 /* Content */
 main { flex:1; min-width:0; }
-article { max-width:46rem; margin:0 auto; padding:52px 40px 40px; }
+article { max-width:46rem; margin:0 auto; padding:52px 40px 40px; overflow-wrap:break-word; }
 
 article > h1:first-child {
   font-size:2rem; line-height:1.2; margin:0 0 8px; letter-spacing:-.01em;
@@ -95,6 +95,29 @@ table { border-collapse:collapse; width:100%; margin:16px 0; font-size:14px; }
 th, td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
 th { color:var(--faint); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
 tbody tr:hover { background:var(--panel-2); }
+
+/* Tables. On a narrow screen a row is a block: its first cell is the heading,
+ * and every other cell has its column's name beside it. The query is on the
+ * article's width, since the sidebar takes a share of the window. */
+article { container:article / inline-size; }
+.table { margin:16px 0; overflow-x:auto; }
+.table table { margin:0; font-size:15px; }
+.table table, .table tbody, .table tr, .table td { display:block; }
+.table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.table tr { border:1px solid var(--line); border-radius:8px; background:var(--panel); padding:10px 14px; margin:0 0 10px; }
+.table td { display:grid; grid-template-columns:6.5rem minmax(0,1fr); gap:10px; padding:5px 0; border:0; overflow-wrap:anywhere; }
+.table td > * { min-width:0; }
+.table td:first-child { display:block; font-weight:600; font-size:16px; }
+.table td:empty { display:none; }
+.table td:not(:first-child)::before { content:attr(data-label); color:var(--faint); font-size:13px; line-height:1.9; }
+@container article (min-width:36rem) {
+  .table table { display:table; font-size:14px; }
+  .table thead { display:table-header-group; position:static; clip-path:none; white-space:normal; }
+  .table tbody { display:table-row-group; }
+  .table tr { display:table-row; background:none; }
+  .table td, .table td:first-child, .table td:empty { display:table-cell; padding:9px 12px; border-bottom:1px solid var(--line); font-size:inherit; overflow-wrap:break-word; }
+  .table td:not(:first-child)::before { content:none; }
+}
 
 blockquote {
   margin:18px 0; padding:12px 18px; border-left:3px solid var(--accent);
@@ -139,7 +162,6 @@ footer p { max-width:46rem; margin:0 auto; padding:20px 40px 44px; color:var(--f
   footer p { padding:18px 20px 36px; }
   article > h1:first-child { font-size:1.55rem; }
   pre { font-size:12px; }
-  table { font-size:13px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition-duration:.01ms !important; } }
 
@@ -157,7 +179,7 @@ footer p { max-width:46rem; margin:0 auto; padding:20px 40px 44px; color:var(--f
 .landing { display:block; }
 .landing .sidebar { height:auto; position:static; width:auto; flex:none; background:none; border:none; padding:48px 20px 0; align-items:center; }
 .landing .sidebar .brand { margin:0; }
-.landing .sidebar .brand img { width:260px; }
+.landing .sidebar .brand img { width:152px; }
 .landing .sidebar .tagline, .landing .sidebar nav, .landing .sidebar .github { display:none; }
 .landing main { max-width:640px; margin:0 auto; padding:24px 20px 48px; }
 .landing article { padding:0; }

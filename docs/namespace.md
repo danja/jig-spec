@@ -7,7 +7,7 @@
 Requirement keywords (MUST, MUST NOT, SHOULD, SHOULD NOT, MAY) are used in the
 [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) sense.
 
-JigDAW's premise is that a significant component is identified by an IRI and that the IRI
+The Jig format's premise is that a significant component is identified by an IRI and that the IRI
 dereferences. The vocabulary is a significant component, so the same rule applies to it.
 A specification that tells plugin authors to publish dereferenceable IRIs and does not
 dereference its own has an argument it has not taken seriously.

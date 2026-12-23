@@ -14,14 +14,14 @@ are marked informative.
 Requirement keywords (MUST, MUST NOT, SHOULD, SHOULD NOT, MAY) are used in the
 [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) sense.
 
-A JigDAW project says which tracks there are, which plugins are loaded on them, how they are
+A Jig project says which tracks there are, which plugins are loaded on them, how they are
 wired, what their parameters are set to, what the tracks play against the transport, and what
 the transport is doing. It is RDF, it validates against
 `vocabs/shapes.ttl`, and the worked example is `examples/session-project.ttl`.
 
 ## No lists
 
-There is no `rdf:List` anywhere in a JigDAW project. Topology is modelled with explicit arcs, so the
+There is no `rdf:List` anywhere in a Jig project. Topology is modelled with explicit arcs, so the
 graph is a faithful picture of the dataflow.
 
 The reasoning is that a project contains two things that look ordered, and neither one is.
@@ -29,7 +29,7 @@ The reasoning is that a project contains two things that look ordered, and neith
 **Processing order is derived, not declared.** Web Audio determines processing order from
 the connections. A declared order would be a second answer to a question the graph already
 answers, and when the two disagree there is no rule for which wins. A system that schedules its
-own graph needs a list; a JigDAW host does not, because the platform does.
+own graph needs a list; a Jig host does not, because the platform does.
 
 **Everything else that looks ordered is keyed.** A tempo change happens at a beat. A scale
 point has a value. Keying it explicitly is better than a list on three counts: inserting in
