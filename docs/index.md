@@ -10,6 +10,24 @@ To try Jigs, open [Jiggy](https://strandz.it/jiggy/), a testbed DAW that runs in
 
 This specification is version **0.1.0-draft**. It is a working draft and may change.
 
+## Why use Jigs (informative)
+
+- **Code can be verified.** A profile states a digest for each code file, and a host checks the
+  files against those digests before running them. An altered file is refused.
+- **Publishers can sign their work.** A signature covers the profile, and through its digests every
+  file the plugin needs. It shows which key signed the plugin and that nothing has changed since,
+  which helps people avoid malicious code. Signing is optional, and a signature does not prove that
+  the code is safe: whether to trust the signer remains the user's decision.
+- **Plugins are easier to find.** The profile is machine-readable metadata, stating what the plugin
+  does, its audio and event ports, its parameters and what it needs from a host. Search tools and
+  catalogues can use it without downloading or running the plugin.
+- **Operations can be automated.** Software, including AI agents, can read the same metadata to
+  select plugins, check that they are compatible, connect them and set their parameters.
+
+Profiles and URLs can also be associated with existing plugins in other formats, as
+[Plugin Universe](https://plugin-universe.com) does. In a web-based system the plugin is already
+served from a URL, so a Jig makes the profile an integral part of the plugin.
+
 ## How to read it
 
 The documents are of two kinds, and each one says which it is in its **Status** line.
