@@ -443,6 +443,11 @@ jig:WebPluginPadShape a sh:NodeShape ;
 
 ## -- Projects ----------------------------------------------------------------
 
+jig:KeyShape a sh:NodeShape ;
+    sh:targetSubjectsOf jig:keyRoot , jig:keyScale ;
+    sh:property [ sh:path jig:keyRoot ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:maxInclusive 11 ; sh:message "A key has one root, a whole number from 0 (C) to 11 (B), beside its scale." ] ;
+    sh:property [ sh:path jig:keyScale ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "major" "minor" "dorian" "mixolydian" "majorPentatonic" "minorPentatonic" "blues" ) ; sh:message "A key has one scale the host knows, beside its root." ] .
+
 jig:ProjectShape a sh:NodeShape ;
     sh:targetClass jig:Project ;
     sh:nodeKind sh:IRI ;
@@ -863,10 +868,11 @@ jig:EditorColorShape a sh:NodeShape ;
     sh:property [ sh:path jig:color ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^#[0-9a-f]{6}$" ; sh:message "A colour is one string of the form #rrggbb in lower case." ] .
 
 jig:EditorExportShape a sh:NodeShape ;
-    sh:targetSubjectsOf jig:exportFileType , jig:exportBitDepth , jig:exportDither , jig:exportSampleRate , jig:exportChannels , jig:exportLevel , jig:exportLoudness , jig:exportCeiling , jig:exportTail , jig:exportNames , jig:exportToFolder ;
-    sh:property [ sh:path jig:exportFileType ; sh:maxCount 1 ; sh:in ( "wav" "flac" "aiff" ) ; sh:message "An exported file is wav, flac or aiff." ] ;
+    sh:targetSubjectsOf jig:exportFileType , jig:exportBitDepth , jig:exportDither , jig:exportBitrate , jig:exportSampleRate , jig:exportChannels , jig:exportLevel , jig:exportLoudness , jig:exportCeiling , jig:exportTail , jig:exportNames , jig:exportToFolder ;
+    sh:property [ sh:path jig:exportFileType ; sh:maxCount 1 ; sh:in ( "wav" "flac" "aiff" "mp3" "ogg" ) ; sh:message "An exported file is wav, flac, aiff, mp3 or ogg." ] ;
     sh:property [ sh:path jig:exportBitDepth ; sh:maxCount 1 ; sh:in ( 16 24 32 ) ; sh:message "An exported file has 16, 24 or 32 bits." ] ;
     sh:property [ sh:path jig:exportDither ; sh:maxCount 1 ; sh:datatype xsd:boolean ; sh:message "Dither is one true or false." ] ;
+    sh:property [ sh:path jig:exportBitrate ; sh:maxCount 1 ; sh:in ( 128 192 256 320 ) ; sh:message "The bitrate of an export is 128, 192, 256 or 320 kbit/s." ] ;
     sh:property [ sh:path jig:exportSampleRate ; sh:maxCount 1 ; sh:in ( 44100 48000 96000 ) ; sh:message "An export is at 44100, 48000 or 96000 Hz." ] ;
     sh:property [ sh:path jig:exportChannels ; sh:maxCount 1 ; sh:in ( 1 2 ) ; sh:message "An exported file has 1 or 2 channels." ] ;
     sh:property [ sh:path jig:exportLevel ; sh:maxCount 1 ; sh:in ( "none" "loudness" "peak" ) ; sh:message "The level of an export is none, loudness or peak." ] ;

@@ -21,6 +21,8 @@
     jig:master <#master> , <#master2> ;
     # Said twice, and one of them is not a boolean.
     jig:alignTracks true , "maybe" ;
+    # Past B, and with no scale beside it.
+    jig:keyRoot 12 ;
     jig:transport <#transport> .
 
 <#a>

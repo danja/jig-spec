@@ -61,6 +61,10 @@ above. A host that opens the session uses it, and says so. Left out, the session
 the person's own preference decides; a host writes it only once a person has chosen, so a session
 that never had it is saved without it.
 
+It may say what key the music is in: `jig:keyRoot`, the root in semitones above C from 0 to 11, and `jig:keyScale`, one of `major`,
+`minor`, `dorian`, `mixolydian`, `majorPentatonic`, `minorPentatonic` or `blues`. The two are stated together or not at all. A key changes nothing that is heard and no
+note has to be in it. A host that offers notes may go by it. Setting it is an edit, with a revision and an undo step, because a host may move the notes with it.
+
 **Nodes are instances, not plugins.** A node names the plugin it instantiates with
 `jig:plugin`, as a dereferenceable `https:` IRI. Two instances of one plugin are two nodes
 with the same `jig:plugin` and different settings.
@@ -384,7 +388,7 @@ The subjects are the project and fragments of its IRI, as everywhere else. What 
 | a track | `jig:folderCollapsed` | `true` when its folder is hidden down to its bar. A folder is its tracks' shared name, so the state is written on each of them and the folder is hidden when any of them says so; absent means shown |
 | a track | `jig:laneSize` | `small` (the default, so not written; it was `medium` until 2026-10-10), `medium`, `large`, or `collapsed`, a thin bar showing only the name |
 | a track | `jig:laneHeight` | a number of pixels from 24 to 800, set by dragging the bottom edge of the lane. It is the track's own height and wins over `jig:laneSize` until a size is chosen again, which clears it. Absent means the size sets the height |
-| the project | `jig:exportFileType`, `jig:exportBitDepth`, `jig:exportDither`, `jig:exportSampleRate`, `jig:exportChannels`, `jig:exportLevel`, `jig:exportLoudness`, `jig:exportCeiling`, `jig:exportTail`, `jig:exportNames`, `jig:exportToFolder` | what was last chosen for an export, to be offered again. The vocabulary gives the values and what each means when absent, and one that is the same as when absent is not written. A host that exports nothing ignores them. The folder itself is never stated, since a session is given to other people |
+| the project | `jig:exportFileType`, `jig:exportBitDepth`, `jig:exportDither`, `jig:exportBitrate`, `jig:exportSampleRate`, `jig:exportChannels`, `jig:exportLevel`, `jig:exportLoudness`, `jig:exportCeiling`, `jig:exportTail`, `jig:exportNames`, `jig:exportToFolder` | what was last chosen for an export, to be offered again. The vocabulary gives the values and what each means when absent, and one that is the same as when absent is not written. A host that exports nothing ignores them. The folder itself is never stated, since a session is given to other people |
 | the project | `jig:exportFile` | a `jig:ExportFile`: one file, when several are exported, that is written in a format of its own. It is of one `jig:exportRegion`, or of one `jig:exportPart` (`project`, `loop` or `area`), and of one `jig:exportTrack` or, without it, the mix; at most one for the same part and track. It states the options above for itself, except the tail, the names and the folder, which are the same for every file. One it does not state is at the value the vocabulary gives for absent, and not at the project's. One whose region or track is gone is dropped |
 
 A track with no `jig:order` follows the placed tracks in the order it was made. Anything

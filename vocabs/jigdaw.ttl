@@ -612,6 +612,16 @@ jig:TempoPoint a owl:Class ;
     rdfs:label "Tempo Point" ;
     rdfs:comment "A tempo, from a given beat onward. Ordered by jig:atBeat, not by position in a list." .
 
+jig:keyRoot a owl:DatatypeProperty ;
+    rdfs:domain jig:Project ; rdfs:range xsd:integer ;
+    rdfs:label "key root" ;
+    rdfs:comment """The note the key of this session is built on, in semitones above C: 0 is C and 11 is B. Stated together with
+        jig:keyScale, or not at all. It says what the music is in, for a host that offers notes, and changes nothing that is heard. It is
+        not part of a revision and changing it is not an undo step.""" .
+jig:keyScale a owl:DatatypeProperty ;
+    rdfs:domain jig:Project ; rdfs:range xsd:string ;
+    rdfs:label "key scale" ;
+    rdfs:comment "The scale of the key of this session, above its jig:keyRoot: major, minor, dorian, mixolydian, majorPentatonic, minorPentatonic or blues." .
 jig:alignTracks a owl:DatatypeProperty ;
     rdfs:domain jig:Project ; rdfs:range xsd:boolean ;
     rdfs:label "align tracks" ;
@@ -1055,19 +1065,23 @@ jig:folderCollapsed a owl:DatatypeProperty ;
 jig:exportFileType a owl:DatatypeProperty ;
     rdfs:range xsd:string ;
     rdfs:label "export file type" ;
-    rdfs:comment "The type of an exported file: wav, flac or aiff. wav when absent. Editor metadata." .
+    rdfs:comment "The type of an exported file: wav, flac, aiff, mp3, or ogg for Ogg Vorbis. wav when absent. Editor metadata." .
 jig:exportBitDepth a owl:DatatypeProperty ;
     rdfs:range xsd:integer ;
     rdfs:label "export bit depth" ;
-    rdfs:comment "The bits of a sample in an exported file: 16, 24, or 32 for float. 16 when absent. Editor metadata." .
+    rdfs:comment "The bits of a sample in an exported file: 16, 24, or 32 for float. 16 when absent. An mp3 or ogg has none, and one stated beside it does nothing. Editor metadata." .
 jig:exportDither a owl:DatatypeProperty ;
     rdfs:range xsd:boolean ;
     rdfs:label "export dither" ;
     rdfs:comment "Whether a 16 bit file is dithered. Absent means it is not. It may be true beside another bit depth, where it does nothing. Editor metadata." .
+jig:exportBitrate a owl:DatatypeProperty ;
+    rdfs:range xsd:integer ;
+    rdfs:label "export bitrate" ;
+    rdfs:comment "The bitrate of an exported mp3 in kilobits a second, and about what a stereo ogg comes to: 128, 192, 256 or 320. 256 when absent. It does nothing for another file type. Editor metadata." .
 jig:exportSampleRate a owl:DatatypeProperty ;
     rdfs:range xsd:integer ;
     rdfs:label "export sample rate" ;
-    rdfs:comment "The sample rate of an exported file in hertz: 44100, 48000 or 96000. Absent means the rate the session plays at. Editor metadata." .
+    rdfs:comment "The sample rate of an exported file in hertz: 44100, 48000 or 96000. Absent means the rate the session plays at. An mp3 is at most 48000. Editor metadata." .
 jig:exportChannels a owl:DatatypeProperty ;
     rdfs:range xsd:integer ;
     rdfs:label "export channels" ;
